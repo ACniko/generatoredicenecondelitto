@@ -90,22 +90,45 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(400).json({ error: 'Dimensione del gruppo non valida per questa fase.' });
   }
   let result;
+  let responseModel = model;
+  let responseTokenBudget = maxCompletionTokens;
   const respond = (status, payload) => {
-    const metadata = { ...requestMetadata(result, phase, status, startedAt), model, maxCompletionTokens, reasoningEffort };
+    const metadata = { ...requestMetadata(result, phase, status, startedAt), model: responseModel, maxCompletionTokens: responseTokenBudget, reasoningEffort };
     console.info('AI request', metadata);
     return res.status(status).json({ ...payload, metadata });
   };
   try {
     const GroqClient = dependencies.GroqClient ?? Groq;
     const client = new GroqClient({ apiKey: process.env.GROQ_API_KEY, timeout: 240_000, maxRetries: 0 });
-    result = await client.chat.completions.create({
+    const request = {
       model,
       messages: [{ role: 'system', content: 'Rispondi esclusivamente con un oggetto JSON valido che soddisfi lo schema richiesto. Includi tutti i campi previsti e non aggiungere proprietà.' }, { role: 'user', content: prompt }],
       response_format: body.response_format?.type === 'json_schema' ? body.response_format : { type: 'json_object' },
       temperature: typeof body.temperature === 'number' ? Math.min(2, Math.max(0, body.temperature)) : 0.7,
       reasoning_effort: reasoningEffort,
       max_completion_tokens: maxCompletionTokens,
-    });
+    };
+    try {
+      result = await client.chat.completions.create(request);
+    } catch (primaryError) {
+      if (process.env.VERCEL_ENV !== 'preview' || !explicitPhase || !isTokenRateLimitError(primaryError)) throw primaryError;
+      const fallbackModel = 'qwen/qwen3.8-27b';
+      const fallbackBudget = Math.min(maxCompletionTokens, 16384);
+      console.info('AI fallback', { phase, previousModel: model, model: fallbackModel, status: 429 });
+      try {
+        result = await client.chat.completions.create({ ...request, model: fallbackModel, max_completion_tokens: fallbackBudget });
+        responseModel = fallbackModel;
+        responseTokenBudget = fallbackBudget;
+      } catch (fallbackError) {
+        if (isTokenRateLimitError(fallbackError) && getRetryAfterSeconds(fallbackError) < getRetryAfterSeconds(primaryError)) {
+          responseModel = fallbackModel;
+          responseTokenBudget = fallbackBudget;
+          throw fallbackError;
+        }
+        // Keep the original cooldown if the alternative is unavailable or also rate limited.
+        throw primaryError;
+      }
+    }
     const content = result.choices[0]?.message?.content?.trim();
     if (!content || result.choices[0]?.finish_reason === 'length') return respond(502, { error: 'Risposta AI incompleta. Riprova.' });
     JSON.parse(content);

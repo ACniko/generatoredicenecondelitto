@@ -258,3 +258,23 @@ test('large final verification prompts fit the server ceiling and oversized prom
   assert.equal(rejected.response.statusCode, 400);
   assert.equal(rejected.captured, undefined);
 });
+test('Preview tries Qwen on quota exhaustion and preserves strict output', async () => {
+  const prior = process.env.VERCEL_ENV;
+  process.env.VERCEL_ENV = 'preview';
+  const calls = [];
+  const output = { type: 'json_schema', json_schema: { name: 'solution', strict: true, schema: { type: 'object' } } };
+  try {
+    const { response } = await callHandler({ phase: 'solution', prompt: 'JSON', response_format: output }, async request => {
+      calls.push(request);
+      if (calls.length === 1) throw Object.assign(new Error('Rate limited'), { status: 429 });
+      return { choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }] };
+    });
+    assert.deepEqual(calls.map(request => request.model), ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b']);
+    assert.deepEqual(calls[1].response_format, output);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.metadata.model, 'qwen/qwen3.8-27b');
+  } finally {
+    if (prior === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prior;
+  }
+});
