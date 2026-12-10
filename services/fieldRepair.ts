@@ -2,6 +2,7 @@ import type { GenerationPhase, GenerationRuntime } from './generationTypes';
 
 export type Path = Array<string | number>;
 export type Schema = Record<string, any>;
+export class StageRepairExhaustedError extends Error {}
 export interface ValidationIssue { path: Path; code: string; message: string; schema: Schema }
 export const stringSchema: Schema = { type: 'string' };
 export const objectSchema = (properties: Record<string, Schema>): Schema => ({ type: 'object', properties, required: Object.keys(properties) });
@@ -85,7 +86,7 @@ export async function validatedStage<T>(runtime: GenerationRuntime, key: string,
     }
     for (const issue of batch) {
       const target = keyOf(issue), attempt = (attempts.get(target) ?? 0) + 1;
-      if (attempt > 3) throw new Error(`Generazione in pausa: ${key} ${target}: ${issue.message} Il lavoro è conservato; riprendi per correggere solo questo campo.`);
+      if (attempt > 3) throw new StageRepairExhaustedError(`Generazione in pausa: ${key} ${target}: ${issue.message} Il lavoro è conservato; riprendi per correggere solo questo campo.`);
       attempts.set(target, attempt);
       pendingTargets.set(target, issue);
     }

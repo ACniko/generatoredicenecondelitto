@@ -41,6 +41,7 @@ export interface CommonDocument {
 }
 
 export interface StoryData {
+  edition?: 'essential';
   verificationWarning?: string;
   title: string;
   commonDocument: CommonDocument;

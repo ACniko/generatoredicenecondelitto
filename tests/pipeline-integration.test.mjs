@@ -58,23 +58,21 @@ test('real runtime and pipeline complete 4, 5 and 12 guests and retain measured 
   } finally { globalThis.fetch = original; }
 });
 
-test('a quota pause resumes pending cards without regenerating saved canonical or prose stages', async () => {
+test('a quota limit during prose still produces a complete playable story from the existing plan', async () => {
   const original = globalThis.fetch;
-  let checkpoint;
   try {
-    const first = provider(5, { pauseCharacters: true });
-    globalThis.fetch = first.fetch;
-    await assert.rejects(() => generateMurderMysteryStory(5, 'Villa', { onCheckpoint(value) { checkpoint = value; } }), /progressi|salvat|pausa/i);
-    assert.equal(checkpoint.status, 'paused');
-    assert.ok(Object.values(checkpoint.stages).some(stage => stage.validated));
-    checkpoint.retryAt = Date.now() - 1;
-    const resumed = provider(5);
-    globalThis.fetch = resumed.fetch;
-    const story = await generateMurderMysteryStory(5, 'Villa', { checkpoint });
+    const mock = provider(5, { pauseCharacters: true });
+    globalThis.fetch = mock.fetch;
+    let checkpoint;
+    const story = await generateMurderMysteryStory(5, 'Villa', { onCheckpoint(value) { checkpoint = value; } });
+    assert.equal(checkpoint.status, 'complete');
+    assert.equal(validateCheckpoint(checkpoint), true);
     assert.equal(story.characters.length, 5);
-    assert.equal(resumed.calls.filter(call => call.phase === 'canonical_plan').length, 0);
-    assert.equal(resumed.calls.filter(call => call.phase === 'common_document').length, 0);
-    assert.equal(resumed.calls.filter(call => call.phase === 'solution').length, 0);
+    assert.equal(story.evidence.length, 15);
+    assert.match(story.characters[0].round1Info, /Fatto 1/u);
+    assert.match(story.verificationWarning, /versione essenziale/i);
+    assert.equal(mock.calls.filter(call => call.phase === 'character_batch').length, 1);
+    assert.equal(mock.calls.filter(call => call.phase === 'evidence_batch').length, 0);
   } finally { globalThis.fetch = original; }
 });
 

@@ -4,7 +4,7 @@ import { auditStoryQuality, STORY_CONTENT_LIMITS as L } from './storyQuality';
 import { createGenerationRuntime } from './generationRuntime';
 import type { GenerationOptions, GenerationRuntime } from './generationTypes';
 import { canonicalSchema, CANONICAL_INSTRUCTIONS, outlineSchema, validateOutline, validateCanonical, type CanonicalOutline, type CanonicalPlan, type CanonicalCharacter } from './canonicalPlan';
-import { arraySchema, objectSchema, stringSchema, structure, lengthIssue, words, validatedStage, type ValidationIssue, type Path, type Schema } from './fieldRepair';
+import { arraySchema, objectSchema, stringSchema, structure, lengthIssue, words, validatedStage, StageRepairExhaustedError, type ValidationIssue, type Path, type Schema } from './fieldRepair';
 import { characterSchema, clueSchema, verificationSchema } from './generationSchemas';
 
 type CommonDraft = Omit<StoryData['commonDocument'], 'characterOverviews'> & { publicProfiles: Array<{ characterName: string; description: string }> };
@@ -33,11 +33,14 @@ function hasPlayableRound(text: string, name: string, plan: CanonicalPlan): bool
 }
 function canonicalRound(original: string, character: CanonicalCharacter, round: number, plan: CanonicalPlan): string {
   if (typeof original !== 'string' || words(original) < L.roundInfo || hasPlayableRound(original, character.name, plan)) return original;
+  return buildCanonicalRound(character, round, plan) || original;
+}
+function buildCanonicalRound(character: CanonicalCharacter, round: number, plan: CanonicalPlan): string {
   const facts = character.knowledgeByRound.find(entry => entry.round === round)?.facts;
   const clue = plan.clues.find(entry => entry.round === round && entry.recipientId === character.id);
   const partner = plan.cast.find(entry => entry.id === character.relationships[0]?.characterId && entry.id !== character.id)
     ?? plan.cast.find(entry => entry.id !== character.id);
-  if (!facts?.length || !clue || !partner) return original;
+  if (!facts?.length || !clue || !partner) return '';
   return [
     `Fatti che conosci: ${facts.join(' • ')}. Tieni distinto ciò che hai osservato dalle voci degli altri ospiti.`,
     'Cosa puoi rivelare: condividi un dettaglio verificabile con chi può confrontarlo con la propria versione dei fatti. Custodisci il resto finché non è utile al confronto.',
@@ -45,6 +48,44 @@ function canonicalRound(original: string, character: CanonicalCharacter, round: 
     `Informazione nuova: ${clue.fact}`,
   ].join('\n');
 }
+const ESSENTIAL_WARNING = 'Versione essenziale: le parti mancanti sono state preparate dai fatti e dagli indizi della trama. Prima di giocare, l’organizzatore può leggere la soluzione e adattare la presentazione.';
+const canUseEssential = (error: unknown) =>
+  error instanceof StageRepairExhaustedError || (error instanceof Error && error.name === 'GenerationPausedError');
+
+function essentialCharacter(character: CanonicalCharacter, plan: CanonicalPlan): Character {
+  const others = plan.cast.filter(other => other.id !== character.id);
+  const known = new Map(character.relationships.map(relation => [relation.characterId, relation.fact]));
+  const name = character.name;
+  return {
+    name,
+    isCulprit: character.id === plan.culpritId,
+    initialDescription: [character.publicRole, ...character.publicFacts].join(' • '),
+    relationships: others.filter(other => known.has(other.id)).map(other => other.name + ': ' + known.get(other.id)).join('\\n'),
+    secretsAndMotives: 'Segreto: ' + character.privateSecret + '\\nMovente: ' + character.motive + '\\nAlibi: ' + character.alibi + '\\nCiò che sai: ' + character.truth,
+    round1Info: buildCanonicalRound(character, 1, plan),
+    round2Info: buildCanonicalRound(character, 2, plan),
+    round3Info: buildCanonicalRound(character, 3, plan),
+    opinionsOnOthers: others.map(other => ({
+      characterName: other.name,
+      opinion: known.get(other.id) ?? 'Non hai ancora elementi per un giudizio. Chiedi a ' + other.name + ' che cosa ricorda del suo alibi.',
+    })),
+  };
+}
+
+function essentialClue(clue: CanonicalClue, plan: CanonicalPlan): EvidenceClue {
+  const recipient = plan.cast.find(character => character.id === clue.recipientId)!;
+  return {
+    id: clue.id,
+    title: 'Indizio ' + clue.id.replace(/^clue-/, ''),
+    round: clue.round,
+    type: clue.type,
+    recipients: [recipient.name],
+    content: clue.fact,
+    solutionLink: 'Questa prova permette di dedurre il seguente passaggio: ' + clue.deduction,
+    organizerNote: 'Consegna solo a ' + recipient.name + ' all’inizio del round ' + clue.round + '.',
+  };
+}
+
 function normalizeCharacters(value: { characters: Character[] }, selected: CanonicalCharacter[], plan: CanonicalPlan) {
   if (!value || !Array.isArray(value.characters)) return value;
   return { characters: uniqueExpected(value.characters, selected.map(c => c.name), c => c?.name).map(c => {
@@ -257,6 +298,11 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
     const solution = await validatedStage<StoryData['solution']>(runtime, 'solution', 'solution', prompt(`${BASE} Dossier riservato all'organizzatore: culprits contiene il nome dell'unico colpevole. Movente e metodo: circa 70 parole ciascuno. Retroscena: circa 110 parole. deductionChain: riprendi esattamente il numero di passaggi nella deduzione canonica, circa 20 parole per passaggio. Cita gli ID degli indizi associati nel contesto.`, solutionContext, {}), solutionSchema, v => validateSolution(v, plan), solutionContext);
     const characters: Character[] = [], evidence: EvidenceClue[] = [], tasks: Array<() => Promise<void>> = [];
     let completed = 0;
+    let essential = false;
+    const finishWithExistingFacts = () => {
+      essential = true;
+      runtime.progress('character_batch', 'Preparazione dei materiali con i fatti già disponibili.', completed);
+    };
     const cardBatchSize = playerCount > 8 ? 1 : 2;
     for (let i = 0; i < plan.cast.length; i += cardBatchSize) {
       const selected = plan.cast.slice(i, i + cardBatchSize), key = `characters:${selected.map(c => c.id).join(',')}`;
@@ -276,12 +322,39 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
         runtime.progress('evidence_batch', 'Indizi conservati.', completed);
       });
     }
-    for (const task of tasks) await task();
+    try {
+      for (const task of tasks) await task();
+    } catch (error) {
+      runtime.assertActive();
+      if (!canUseEssential(error)) throw error;
+      finishWithExistingFacts();
+      for (let i = 0; i < plan.cast.length; i += cardBatchSize) {
+        const selected = plan.cast.slice(i, i + cardBatchSize);
+        const saved = runtime.getStage<{ characters: Character[] }>('characters:' + selected.map(character => character.id).join(','));
+        for (const character of selected) {
+          if (characters.some(card => card.name === character.name)) continue;
+          const accepted = saved?.value?.characters?.find(card => card?.name === character.name);
+          characters.push(accepted && !validateCharacters({ characters: [accepted] }, [character], plan).length
+            ? accepted : essentialCharacter(character, plan));
+        }
+      }
+      for (let i = 0; i < plan.clues.length; i += 4) {
+        const selected = plan.clues.slice(i, i + 4);
+        const saved = runtime.getStage<{ evidence: EvidenceClue[] }>('evidence:' + selected.map(clue => clue.id).join(','));
+        for (const clue of selected) {
+          if (evidence.some(item => item.id === clue.id)) continue;
+          const accepted = saved?.value?.evidence?.find(item => item?.id === clue.id);
+          evidence.push(accepted && !validateEvidence({ evidence: [accepted] }, [clue], plan).length ? accepted : essentialClue(clue, plan));
+        }
+      }
+    }
     runtime.assertActive();
     let story: StoryData = { title: plan.title, commonDocument, solution, characters: plan.cast.map(c => characters.find(v => v.name === c.name)!), evidence: plan.clues.map(c => evidence.find(v => v.id === c.id)!) };
+    if (essential) story = { ...story, edition: 'essential', verificationWarning: ESSENTIAL_WARNING };
     const audit = auditStoryQuality(story, playerCount);
     if (!audit.valid) throw new Error(`La storia non supera i controlli di completezza: ${audit.errors.slice(0, 3).join(' ')} Il lavoro è conservato.`);
     runtime.saveStage('assembled_story', story, true);
+    if (essential) return runtime.complete(story);
     runtime.progress('story_verification', 'Verifica della storia completa.', completed);
     try {
       const stored = runtime.getStage<{ approved: boolean; summary: string; issues: string[]; warnings: string[] }>('story_verification');
