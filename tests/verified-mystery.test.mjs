@@ -18,3 +18,10 @@ test('a missing player-visible proof invalidates the case', () => {
   story.evidence = story.evidence.filter(clue => clue.id !== story.proof.steps[2].clueId);
   assert.equal(verifyProof(story).valid, false);
 });
+test('the selected setting is preserved across random seeds', () => {
+  for (let seed = 0; seed < 8; seed++) {
+    assert.match(generateVerifiedMystery(5, 'Mistero in villa vittoriana', seed).commonDocument.introduction, /si svolge in una villa vittoriana/);
+    assert.match(generateVerifiedMystery(5, 'Enigma a bordo di un treno notturno', seed).commonDocument.introduction, /si svolge a bordo di un treno notturno/);
+    assert.match(generateVerifiedMystery(5, 'Intrigo in una stazione spaziale futuristica', seed).commonDocument.introduction, /si svolge in una stazione spaziale/);
+  }
+});

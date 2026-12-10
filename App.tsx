@@ -40,7 +40,7 @@ const howItWorks = [
     icon: <UserGroupIcon className="w-7 h-7 text-amber-300" aria-hidden="true" />,
     title: 'Configura la serata',
     description:
-      "Scegli numero di partecipanti e tema. L'intelligenza artificiale prepara una storia completa, pensata per una serata intera."
+      "Scegli quanti partecipanti ci sono e il tema. Il generatore prepara una storia da circa un’ora con prove da incrociare."
   },
   {
     icon: <MapIcon className="w-7 h-7 text-amber-300" aria-hidden="true" />,

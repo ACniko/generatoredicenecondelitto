@@ -8,6 +8,17 @@ const premises = [
   { title: 'Il registro delle ombre', venue: 'un teatro storico', victim: 'Roberto Amati', secret: 'ricevute per noleggi mai effettuati', motive: 'L’annuncio avrebbe smascherato le false ricevute e portato alla revoca dell’incarico.', falseItem: 'un biglietto strappato', falseAnswer: 'Il biglietto proveniva da una prova generale e il suo numero apparteneva a un blocchetto annullato.' },
   { title: 'Il verbale di mezzanotte', venue: 'un museo allestito per un ricevimento', victim: 'Paolo Orsini', secret: 'autorizzazioni alterate per una vendita privata', motive: 'Il verbale stava per rendere pubblica la vendita irregolare e il vantaggio personale che ne derivava.', falseItem: 'una busta sigillata', falseAnswer: 'La busta conteneva il programma di sala, come conferma la copia identica al banco degli ospiti.' },
 ] as const;
+const knownSettings: Array<[RegExp, string]> = [
+  [/stazione spaziale|missione spaziale|astronave|orbitale/iu, 'in una stazione spaziale'],
+  [/treno|ferroviari[oa]/iu, 'a bordo di un treno notturno'],
+  [/villa vittoriana/iu, 'in una villa vittoriana'],
+  [/maniero|castello/iu, 'in un antico maniero'],
+  [/hollywood|red carpet/iu, 'in un teatro di Hollywood'],
+  [/ballo in maschera/iu, 'in un palazzo allestito per un ballo in maschera'],
+  [/villa/iu, 'in una villa aperta al pubblico'],
+  [/teatro/iu, 'in un teatro storico'],
+  [/museo/iu, 'in un museo'],
+];
 const rounds = [1, 2, 3] as const;
 const attributes = [
   { yes: 'nel corridoio di servizio', no: 'nella sala ospiti', label: 'Fotogramma delle 20:50' },
@@ -50,6 +61,7 @@ export function generateVerifiedMystery(count: number, rawTheme: string, seed: n
   if (!theme) throw new Error('Scegli un tema prima di generare la storia.');
   const n = seed >>> 0;
   const caseFile = premises[n % premises.length];
+  const setting = knownSettings.find(([pattern]) => pattern.test(theme))?.[1] ?? 'in ' + caseFile.venue;
   const culpritIndex = Math.floor(n / 3) % count;
   const cast = Array.from({ length: count }, (_, i) => ({
     name: firstNames[(i + n % 12) % 12] + ' ' + surnames[(i + Math.floor(n / 12) % 12) % 12],
@@ -99,7 +111,10 @@ export function generateVerifiedMystery(count: number, rawTheme: string, seed: n
         ['Chiusura della pista', caseFile.falseAnswer + ' La ricostruzione dell’aggressione dipende dalla posizione, dal tesserino e dalla chiave, non dall’oggetto.'],
       ],
     ];
-    const [clueTitle, detail] = detailsByRound[j][index % 4];
+    const detailIndex = round === 3 && person === witnesses[0] ? 1
+      : round === 3 && person === witnesses[1] ? 0
+      : index % 4;
+    const [clueTitle, detail] = detailsByRound[j][detailIndex];
     return {
       id: 'Nota ' + (index + 1) + '.' + round, title: clueTitle, round,
       recipients: [person.name], type: round === 2 ? 'red-herring' as const : 'corroborating' as const,
@@ -136,7 +151,7 @@ export function generateVerifiedMystery(count: number, rawTheme: string, seed: n
     proof: { version: 1, steps },
     title: caseFile.title + ' — ' + theme,
     commonDocument: {
-      introduction: 'Il ricevimento «' + theme + '» si svolge in ' + caseFile.venue + '. Gli ospiti si aspettano una serata tranquilla, ma ' + caseFile.victim + ', responsabile dell’evento, ha annunciato che alle 21:00 leggerà un verbale importante. Alle 20:50 un rumore interrompe le conversazioni. Poco dopo viene trovato senza vita nel corridoio di servizio. L’annuncio non avviene e nessuno può lasciare la struttura finché il gruppo non ha ricostruito la sequenza dei fatti. Ciascun ospite possiede una parte delle informazioni. Scambiate testimonianze, usate gli indizi consegnati nei tre round e motivate l’accusa con più di un riscontro.',
+      introduction: 'Il ricevimento «' + theme + '» si svolge ' + setting + '. Gli ospiti si aspettano una serata tranquilla, ma ' + caseFile.victim + ', responsabile dell’evento, ha annunciato che alle 21:00 leggerà un verbale importante. Alle 20:50 un rumore interrompe le conversazioni. Poco dopo viene trovato senza vita nel corridoio di servizio. L’annuncio non avviene e nessuno può lasciare la struttura finché il gruppo non ha ricostruito la sequenza dei fatti. Ciascun ospite possiede una parte delle informazioni. Scambiate testimonianze, usate gli indizi consegnati nei tre round e motivate l’accusa con più di un riscontro.',
       crimeSceneMapDescription: 'Dall’ingresso si accede al foyer e poi alla sala ospiti. Una sola porta di servizio conduce dalla sala al corridoio dove è stato trovato il corpo; il corridoio termina nell’archivio. Il banco degli ospiti si trova nel foyer, lontano dalla porta. I due fotogrammi e il registro riguardano il varco di servizio. Non occorre esplorare fisicamente i locali: la pianta descrittiva e le prove distribuite contengono le informazioni necessarie per giocare.',
       characterOverviews: cast.map(person => person.name + ' — ' + person.role + ' del ricevimento.').join('\n\n'),
     },
