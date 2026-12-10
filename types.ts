@@ -40,7 +40,13 @@ export interface CommonDocument {
   characterOverviews: string;
 }
 
+export interface CaseProof {
+  version: 1;
+  steps: Array<{ clueId: string; round: 1 | 2 | 3; compatibleNames: string[] }>;
+}
+
 export interface StoryData {
+  proof?: CaseProof;
   edition?: 'essential';
   verificationWarning?: string;
   title: string;
