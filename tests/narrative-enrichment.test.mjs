@@ -204,6 +204,24 @@ test('scoped requests enforce server caps and relay quota without an automatic p
   assert.equal(res.body.metadata.attempts[0].status, 429);
 });
 
+test('scoped multi-card requests use a compact JSON example and preserve the client field contract', async t => {
+  const res = await serveNarrative(t, {
+    narrativeScope: 'cards', batchSize: 2, maxCompletionTokens: 600, timeoutMs: 4000,
+    response_format: { type: 'json_schema', json_schema: {
+      schema: { type: 'object', properties: { cards: { type: 'object', properties: {
+        p0: { type: 'object', properties: { profile: { type: 'string' } } },
+        p1: { type: 'object', properties: { opinions: { type: 'object', properties: { p0: { type: 'string' } } } } },
+      } } } },
+    } },
+  }, async request => {
+    assert.deepEqual(request.response_format, { type: 'json_object' });
+    assert.match(request.messages[1].content, /"cards":\{"p0":\{"profile":""\},"p1":\{"opinions":\{"p0":""\}\}\}/u);
+    return { choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] };
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.metadata.scope, 'cards');
+});
+
 test('legacy provider fallback reports the costs and status of both attempts', async t => {
   const res = await serveNarrative(t, {}, async request => {
     if (request.model === 'openai/gpt-oss-20b') {

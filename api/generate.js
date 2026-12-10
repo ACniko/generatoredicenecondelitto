@@ -40,6 +40,13 @@ function isStructuredOutputFailure(error) {
   return /json_validate_failed|failed to generate JSON/i.test(message);
 }
 
+function narrativeShape(schema, depth = 0) {
+  if (schema?.type === 'string') return '';
+  if (depth >= 4 || schema?.type !== 'object' || !schema.properties) return undefined;
+  const fields = Object.entries(schema.properties).slice(0, 6);
+  return Object.fromEntries(fields.map(([field, value]) => [field.slice(0, 32), narrativeShape(value, depth + 1)]));
+}
+
 function getRetryAfterSeconds(error) {
   const message = String(error?.message ?? '');
   const waitMatch = message.match(/try again in\s+(?:(\d+(?:\.\d+)?)\s*m)?\s*(\d+(?:\.\d+)?)\s*s/i);
@@ -99,6 +106,10 @@ export default async function handler(req, res, dependencies = {}) {
   const narrativeTokenBudget = narrativeScope === 'cards' ? narrativeBudgets.cards[body.batchSize - 1] : narrativeBudgets[narrativeScope];
   const maxCompletionTokens = scopedNarrative ? Math.min(body.maxCompletionTokens, narrativeTokenBudget) : phaseTokenBudget;
   const timeoutMs = scopedNarrative ? Math.min(body.timeoutMs, 6000) : 240_000;
+  const shape = scopedNarrative ? narrativeShape(body.response_format?.json_schema?.schema) : undefined;
+  const message = shape
+    ? prompt + '\nForma JSON esatta: ' + JSON.stringify(shape) + '\nSostituisci ogni stringa vuota con il testo richiesto.'
+    : prompt;
   if (policy?.[1] && body.batchSize !== undefined && (!Number.isInteger(body.batchSize) || body.batchSize < 1 || body.batchSize > policy[1])) {
     return res.status(400).json({ error: 'Dimensione del gruppo non valida per questa fase.' });
   }
@@ -107,7 +118,7 @@ export default async function handler(req, res, dependencies = {}) {
   let responseTokenBudget = maxCompletionTokens;
   const attempts = [];
   const respond = (status, payload) => {
-    const metadata = { ...requestMetadata(result, phase, status, startedAt), model: responseModel, maxCompletionTokens: responseTokenBudget, reasoningEffort, attempts };
+    const metadata = { ...requestMetadata(result, phase, status, startedAt), model: responseModel, maxCompletionTokens: responseTokenBudget, reasoningEffort, attempts, ...(scopedNarrative && { scope: narrativeScope }) };
     for (const name of usageFields) {
       const known = attempts.flatMap(attempt => typeof attempt[name] === 'number' ? [attempt[name]] : []);
       if (known.length) metadata[name] = known.reduce((sum, value) => sum + value, 0);
@@ -120,8 +131,9 @@ export default async function handler(req, res, dependencies = {}) {
     const client = new GroqClient({ apiKey: process.env.GROQ_API_KEY, timeout: timeoutMs, maxRetries: 0 });
     const request = {
       model,
-      messages: [{ role: 'system', content: 'Rispondi esclusivamente con un oggetto JSON valido che soddisfi lo schema richiesto. Includi tutti i campi previsti e non aggiungere proprietà.' }, { role: 'user', content: prompt }],
-      response_format: body.response_format?.type === 'json_schema' ? body.response_format : { type: 'json_object' },
+      messages: [{ role: 'system', content: 'Rispondi esclusivamente con un oggetto JSON valido che soddisfi lo schema richiesto. Includi tutti i campi previsti e non aggiungere proprietà.' }, { role: 'user', content: message }],
+      // The client validates each field separately, including partial responses.
+      response_format: !scopedNarrative && body.response_format?.type === 'json_schema' ? body.response_format : { type: 'json_object' },
       temperature: typeof body.temperature === 'number' ? Math.min(2, Math.max(0, body.temperature)) : 0.7,
       reasoning_effort: reasoningEffort,
       max_completion_tokens: maxCompletionTokens,
