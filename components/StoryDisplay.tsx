@@ -326,14 +326,12 @@ const CharacterPdfContent: React.FC<{ character: Character; story: StoryData }> 
         <Text>{character.relationships}</Text>
       </Page>
       <Page compact>
-        <PageTitle>Relazioni e opinioni</PageTitle>
         <SectionTitle>Le tue opinioni sugli altri</SectionTitle>
         {opinions.length ? <ul>
           {opinions.map(op => <li key={op.characterName}><strong>{op.characterName}: </strong>{op.opinion}</li>)}
         </ul> : <Text>Non hai ancora un’opinione particolare sugli altri personaggi.</Text>}
       </Page>
       <Page compact>
-        <PageTitle>Motivazioni personali</PageTitle>
         <SectionTitle>Segreti e motivazioni</SectionTitle>
         <Text>{character.secretsAndMotives}</Text>
       </Page>

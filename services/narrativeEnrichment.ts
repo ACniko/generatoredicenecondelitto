@@ -20,13 +20,13 @@ export function applyNarrative(story: StoryData, response: unknown): StoryData {
   const characters = story.characters.map((character, i) => {
     const card = record(cards['p' + i]);
     if (!card) return character;
-    const profile = characterText(card.profile, 18, 54);
-    const relationships = characterText(card.relationships, 18, 54);
-    const privateNotes = characterText(card.privateNotes, 16, 44);
+    const profile = characterText(card.profile, 18, 78);
+    const relationships = characterText(card.relationships, 18, 78);
+    const privateNotes = characterText(card.privateNotes, 16, 65);
     const supplied = record(card.opinions);
     const opinionsOnOthers = character.opinionsOnOthers.map(opinion => {
       const other = story.characters.findIndex(candidate => candidate.name === opinion.characterName);
-      const rewritten = characterText(supplied?.['p' + other], 12, 35);
+      const rewritten = characterText(supplied?.['p' + other], 12, 47);
       if (!rewritten) return opinion;
       changed = true;
       return { ...opinion, opinion: rewritten };
@@ -40,22 +40,25 @@ export function applyNarrative(story: StoryData, response: unknown): StoryData {
       opinionsOnOthers,
     };
   });
-  const atmosphere = characterText(root?.atmosphere, 15, 47);
-  if (!changed && !atmosphere) return story;
+  const opening = [
+    characterText(root?.atmosphere, 15, 85),
+    characterText(root?.tension, 20, 85),
+  ].filter(Boolean);
+  if (!changed && !opening.length) return story;
   return {
     ...story,
     prose: 'ai',
     characters,
     commonDocument: {
       ...story.commonDocument,
-      introduction: [story.commonDocument.introduction, atmosphere].filter(Boolean).join('\n\n'),
+      introduction: [story.commonDocument.introduction, ...opening].join('\n\n'),
     },
   };
 }
 
 const object = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const text = { type: 'string' };
-const paragraphPrompt = 'Scrivi in italiano con frasi diverse. Aggiungi soltanto personalità, atteggiamenti sociali, esitazioni e punti di vista soggettivi per un gioco di ruolo da un’ora. Non aggiungere avvenimenti, orari, luoghi, relazioni familiari, prove, accuse, ruoli nuovi o fatti investigativi. Non indovinare chi sia il colpevole. Segui gli ID dello schema, senza scriverli nella prosa. Profilo e relazioni 25–42 parole per campo, note private 20–32 parole su come interpretare il ruolo, opinioni 16–25 parole ciascuna e distinte. Atmosfera 20–32 parole di impressioni sensoriali per l’inizio della serata, senza azioni o indizi.';
+const paragraphPrompt = `Scrivi in italiano con frasi diverse. Aggiungi soltanto personalità, atteggiamenti sociali, esitazioni e punti di vista soggettivi per un gioco di ruolo da un’ora. Non aggiungere avvenimenti, orari, luoghi, relazioni familiari, prove, accuse, ruoli nuovi o fatti investigativi. Non indovinare chi sia il colpevole. Segui gli ID dello schema, senza scriverli nella prosa. Scrivi il profilo pubblico in terza persona, con abitudini o modi di parlare legati al tema e alla professione (45–65 parole). Scrivi le relazioni e le note private in seconda persona. Nelle relazioni proponi come coinvolgere due personaggi specifici del cast, citandoli per nome (45–65 parole). Nelle note private dai due spunti concreti da recitare (35–55 parole). Ogni opinione è in seconda persona, 20–32 parole: un'impressione riconoscibile e una domanda o un approccio distinto legato al ruolo dell'altra persona. Atmosphere (45–65 parole): descrivi con dettagli sensoriali precisi l'atmosfera del tema scelto, negli spazi già dati. Tension (45–65 parole): descrivi il contrasto tra ciò che ci si aspettava dalla serata e come ci si sente ora, con un invito a interpretare i ruoli. Usa due paragrafi autonomi ed evita di ripetere l'introduzione o inventare nuovi fatti.`;
 
 export async function enrichNarrative(story: StoryData, theme: string, signal?: AbortSignal, onBatch?: (story: StoryData) => void): Promise<StoryData> {
   const timeout = new AbortController();
@@ -75,12 +78,12 @@ export async function enrichNarrative(story: StoryData, theme: string, signal?: 
         profile: text, relationships: text, privateNotes: text,
         opinions: object(Object.fromEntries(cast.filter(other => other !== member).map(other => [other.id, text]))),
       })])));
-      const schema = object(offset === 0 ? { cards, atmosphere: text } : { cards });
+      const schema = object(offset === 0 ? { cards, atmosphere: text, tension: text } : { cards });
       const response = await fetch('/api/generate', {
         method: 'POST', signal: timeout.signal, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phase: 'narrative_enrichment',
-          prompt: paragraphPrompt + '\n' + JSON.stringify({ theme, cast, selected: selected.map(member => member.id) }),
+          prompt: paragraphPrompt + '\n' + JSON.stringify({ theme, opening: offset === 0 ? story.commonDocument.introduction : undefined, cast, selected: selected.map(member => member.id) }),
           response_format: { type: 'json_schema', json_schema: { name: 'case_portraits', strict: true, schema } },
         }),
       });
