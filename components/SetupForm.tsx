@@ -1,5 +1,4 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { UserGroupIcon, BeakerIcon } from './icons';
 
 interface SetupFormProps {
   onGenerate: (playerCount: number, theme: string) => void;
@@ -142,113 +141,45 @@ const SetupForm: React.FC<SetupFormProps> = ({ onGenerate }) => {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-      <div className="text-center space-y-2">
-        <h2 className="text-2xl font-bold text-amber-300">Imposta la tua storia</h2>
-        <p className="text-gray-400">
-          Scegli il numero di partecipanti e un tema. Le storie sono controllate per rispettare le politiche sui contenuti.
-        </p>
-      </div>
-
-      <div>
-        <label htmlFor="playerCount" className="flex items-center gap-2 text-lg font-medium text-gray-300 mb-2">
-          <UserGroupIcon className="w-6 h-6" aria-label="Icona del gruppo" />
-          Numero di partecipanti
-        </label>
-        <div className="flex items-center gap-4">
-          <input
-            type="range"
-            id="playerCount"
-            min="4"
-            max="12"
-            value={playerCount}
-            onChange={(event) => setPlayerCount(Number(event.target.value))}
-            className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-amber-500"
-            aria-valuemin={4}
-            aria-valuemax={12}
-            aria-valuenow={playerCount}
-          />
-          <span className="text-xl font-bold text-amber-300 w-12 text-center bg-gray-700/50 rounded-md py-1" aria-live="polite">
-            {playerCount}
-          </span>
-        </div>
-      </div>
-
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <label htmlFor="theme" className="flex items-center gap-2 text-lg font-medium text-gray-300">
-            <BeakerIcon className="w-6 h-6" aria-label="Icona del tema" />
-            Tema della serata
-          </label>
-          <button
-            type="button"
-            onClick={handleThemeRefresh}
-            className="text-sm font-semibold text-amber-300 hover:text-amber-200 underline-offset-4 hover:underline disabled:opacity-50"
-            disabled={isFetchingThemes}
-          >
-            {isFetchingThemes ? 'Generazione temi...' : "Genera nuovi temi con l'AI"}
+    <form onSubmit={handleSubmit} className="setup-form" noValidate>
+      <h2>Crea la tua partita</h2>
+      <div className="setup-count">
+        <span id="player-count-label" className="field-label">Partecipanti</span>
+        <div role="group" aria-labelledby="player-count-label" className="stepper">
+          <button type="button" aria-label="Meno partecipanti" disabled={playerCount === 4} onClick={() => setPlayerCount(count => count - 1)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M5 12h14" /></svg>
+          </button>
+          <output aria-live="polite" aria-label="Numero di partecipanti">{playerCount}</output>
+          <button type="button" aria-label="Più partecipanti" disabled={playerCount === 12} onClick={() => setPlayerCount(count => count + 1)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
           </button>
         </div>
-
-        <select
-          id="theme"
-          value={themeSelection}
-          onChange={(event) => setThemeSelection(event.target.value)}
-          className="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"
-          aria-busy={isFetchingThemes}
-        >
-          {themes.map((theme) => (
-            <option key={theme} value={theme}>
-              {theme}
-            </option>
-          ))}
-          <option value={CUSTOM_THEME_VALUE}>Tema personalizzato...</option>
-        </select>
-
-        {themeError && (
-          <p className="text-sm text-amber-300" role="status">
-            {themeError}
-          </p>
-        )}
-
-        {isCustomTheme && (
-          <div className="mt-2 transition-all duration-300">
-            <label htmlFor="customTheme" className="sr-only">
-              Inserisci un tema personalizzato
-            </label>
-            <input
-              id="customTheme"
-              type="text"
-              placeholder="Es: Mistero durante una missione artica"
-              value={customTheme}
-              onChange={(event) => setCustomTheme(event.target.value)}
-              className="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"
-              aria-describedby={formError ? 'setup-form-error' : undefined}
-            />
-          </div>
-        )}
       </div>
-
-      {formError && (
-        <p
-          id="setup-form-error"
-          ref={errorRef}
-          className="text-red-400 bg-red-900/30 border border-red-600/40 rounded-md p-3"
-          role="alert"
-          tabIndex={-1}
-        >
-          {formError}
-        </p>
-      )}
-
-      <div className="pt-4">
-        <button
-          type="submit"
-          className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold text-lg py-3 px-4 rounded-lg transition-all duration-300 transform hover:scale-105 shadow-lg shadow-amber-900/30"
-        >
-          Genera il mistero
+      <div className="setup-theme">
+        <label className="field-label" htmlFor="theme">Tema della serata</label>
+        <div className="select-field">
+          <select id="theme" value={themeSelection} aria-busy={isFetchingThemes}
+            onChange={event => { setThemeSelection(event.target.value); setFormError(null); }}>
+            {themes.map(theme => <option key={theme} value={theme}>{theme}</option>)}
+            <option value={CUSTOM_THEME_VALUE}>Tema personalizzato...</option>
+          </select>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </div>
+      </div>
+      {isCustomTheme && <div className="setup-custom">
+        <label className="field-label" htmlFor="customTheme">Inserisci un tema personalizzato</label>
+        <input id="customTheme" type="text" maxLength={100} placeholder="Es. Mistero durante una missione artica"
+          value={customTheme} onChange={event => { setCustomTheme(event.target.value); setFormError(null); }}
+          aria-invalid={Boolean(formError)} aria-describedby={formError ? 'setup-form-error' : undefined} />
+      </div>}
+      <div className="setup-suggestions">
+        <button type="button" className="link-button" disabled={isFetchingThemes} onClick={handleThemeRefresh}>
+          {isFetchingThemes ? 'Ricerca temi…' : 'Suggerisci temi'}
         </button>
+        {themeError && <p role="status">{themeError}</p>}
       </div>
+      {formError && <p id="setup-form-error" ref={errorRef} className="notice notice-error setup-error" role="alert" tabIndex={-1}>{formError}</p>}
+      <button type="submit" className="button button-primary setup-submit">Genera il mistero</button>
     </form>
   );
 };

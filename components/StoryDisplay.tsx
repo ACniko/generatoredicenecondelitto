@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import type { StoryData, Character, EvidenceClue } from '../types';
-import { BookOpenIcon, KeyIcon, ArrowUturnLeftIcon, MapIcon } from './icons';
+import { BookOpenIcon, KeyIcon, ArrowUturnLeftIcon, UserIcon } from './icons';
 
 import { documentBlocks, makeTextPdf } from '../services/pdfExport';
 
@@ -63,6 +63,10 @@ const clueTypeLabel = (type: EvidenceClue['type']) => ({
   'red-herring': 'Pista fuorviante',
 }[type] || 'Indizio');
 
+const Chevron = () => (
+  <svg className="chevron" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+);
+
 const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
   const commonDocRef = useRef<HTMLDivElement>(null);
   const rulesRef = useRef<HTMLDivElement>(null);
@@ -71,10 +75,10 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
 
   if (!story || !story.commonDocument || !story.characters || !story.solution) {
     return (
-      <div className="text-center p-6 bg-red-800/50 rounded-lg">
-        <h2 className="text-2xl font-bold text-white mb-4">Errore nella struttura della storia</h2>
-        <p className="text-gray-200 mb-4">La storia generata non è valida o è incompleta. Riprova.</p>
-        <button onClick={onReset} className="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-4 rounded-lg">Torna indietro</button>
+      <div className="status-panel notice-error">
+        <h2>Errore nella struttura della storia</h2>
+        <p>La storia generata non è valida o è incompleta. Riprova.</p>
+        <button onClick={onReset} type="button" className="button button-primary">Torna indietro</button>
       </div>
     );
   }
@@ -110,67 +114,67 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
   };
 
   return (
-    <div className="animate-fade-in">
-      <div className="text-center mb-8">
-        <h2 className="text-3xl font-bold text-amber-300">{story.title}</h2>
-        <p className="mx-auto mt-3 max-w-3xl break-words whitespace-pre-line leading-relaxed text-slate-300">{story.commonDocument.introduction}</p>
-      </div>
-
-      <div className="space-y-6 mb-8">
-        <div className="grid gap-4 xl:grid-cols-2">
-          <section className="min-w-0 rounded-xl border border-slate-600 bg-slate-800/80 p-4 sm:p-5">
-            <h3 className="mb-4 text-xl font-semibold text-amber-300">Materiale comune</h3>
-            <button type="button" onClick={() => handleDownload('common')} className="flex w-full items-center gap-3 rounded-lg bg-green-700 px-4 py-3 text-left font-semibold leading-snug text-white hover:bg-green-600">
-              <MapIcon className="h-5 w-5 shrink-0" /> Scarica introduzione, scena e personaggi
-            </button>
-          </section>
-          <section className="min-w-0 rounded-xl border border-slate-600 bg-slate-800/80 p-4 sm:p-5">
-            <h3 className="mb-4 text-xl font-semibold text-amber-300">Per l’organizzatore</h3>
-            <div className="grid gap-2">
-              <button type="button" onClick={() => handleDownload('rules')} className="flex w-full items-center gap-3 rounded-lg bg-blue-700 px-4 py-3 text-left font-semibold leading-snug text-white hover:bg-blue-600">
-                <BookOpenIcon className="h-5 w-5 shrink-0" /> Scarica guida riservata dell’organizzatore (SPOILER)
-              </button>
-              <button type="button" onClick={() => handleDownload('solution')} className="flex w-full items-center gap-3 rounded-lg bg-red-800 px-4 py-3 text-left font-semibold leading-snug text-white hover:bg-red-700">
-                <KeyIcon className="h-5 w-5 shrink-0" /> Scarica soluzione e indizi (SPOILER)
-              </button>
-            </div>
-          </section>
-        </div>
-
-        <section className="space-y-4">
-          <h3 className="text-xl font-semibold text-amber-300">Schede dei personaggi</h3>
-          <p className="text-sm leading-relaxed text-slate-300">Per stampare tutto insieme, usa la scheda completa. Per consegnare i materiali a tappe, usa la scheda iniziale e i PDF dei singoli round.</p>
-          <div className="grid gap-4 md:grid-cols-2">
-            {story.characters.map((char, index) => (
-              <article key={char.name} className="min-w-0 space-y-3 rounded-xl border border-slate-600 bg-slate-800/80 p-4 sm:p-5">
-                <h4 className="break-words text-lg font-semibold leading-snug text-white">{char.name}</h4>
-                <details className="rounded-lg border border-slate-600 p-3 text-sm leading-relaxed text-slate-200">
-                  <summary className="cursor-pointer font-semibold">Anteprima scheda riservata</summary>
-                  <div className="mt-4 space-y-4 break-words">
-                    <section><h5 className="mb-1 font-semibold text-amber-200">Descrizione pubblica</h5><p className="whitespace-pre-line">{char.initialDescription}</p></section>
-                    <section><h5 className="mb-1 font-semibold text-amber-200">Il tuo punto di vista</h5><p className="whitespace-pre-line">{char.relationships}</p></section>
-                    <section><h5 className="mb-2 font-semibold text-amber-200">Cosa pensi degli altri</h5>
-                      <ul className="list-disc space-y-2 pl-5">{char.opinionsOnOthers?.map(op => <li key={op.characterName}><strong>{op.characterName}: </strong>{op.opinion}</li>)}</ul>
-                    </section>
-                    <section><h5 className="mb-1 font-semibold text-amber-200">Segreti e motivazioni</h5><p className="whitespace-pre-line">{char.secretsAndMotives}</p></section>
-                  </div>
-                </details>
-                <button type="button" className="w-full rounded-lg bg-amber-400 px-3 py-2.5 text-left font-semibold leading-snug text-slate-950 hover:bg-amber-300" aria-label={char.name + ' – Scheda completa con tutti e tre i round'} onClick={() => handleDownload('character', index, 'all')}>Scarica PDF completo (3 round)</button>
-                <button type="button" className="w-full rounded-lg bg-slate-600 px-3 py-2.5 text-left font-semibold leading-snug text-white hover:bg-slate-500" aria-label={char.name + ' – Scheda iniziale'} onClick={() => handleDownload('character', index)}>Scarica scheda iniziale</button>
-                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                  {[1, 2, 3].map(round => <button key={round} type="button" className="rounded-lg border border-slate-500 px-1 py-2 text-center text-xs font-medium leading-snug text-slate-100 hover:bg-slate-700 sm:text-sm" aria-label={char.name + ' – Round ' + round} onClick={() => handleDownload('character', index, round)}>Round {round}</button>)}
-                </div>
-              </article>
-            ))}
+    <div className="story-view">
+      <h1 className="story-title">{story.title}</h1>
+      <div className="material-grid">
+        <details className="paper-disclosure">
+          <summary><BookOpenIcon aria-hidden="true" /><span>Materiale della partita</span><Chevron /></summary>
+          <div className="disclosure-body story-intro">
+            <h2>Introduzione</h2>
+            <p className="paragraphs">{story.commonDocument.introduction}</p>
+            <button type="button" className="button button-outline" onClick={() => handleDownload('common')}>Scarica introduzione, scena e personaggi</button>
           </div>
-        </section>
+        </details>
+        <details className="paper-disclosure organizer-disclosure">
+          <summary><KeyIcon aria-hidden="true" /><span>Area riservata all’organizzatore</span><Chevron /></summary>
+          <div className="disclosure-body action-stack">
+            <button type="button" className="button button-outline" onClick={() => handleDownload('rules')}>Scarica guida riservata (spoiler)</button>
+            <button type="button" className="button button-outline" onClick={() => handleDownload('solution')}>Scarica soluzione e indizi (spoiler)</button>
+          </div>
+        </details>
       </div>
 
-      <div className="text-center mt-8">
-        <button onClick={onReset} className="inline-flex items-center gap-2 bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded-lg">
-          <ArrowUturnLeftIcon className="w-5 h-5" /> Crea un’altra storia
-        </button>
-      </div>
+      <section className="characters" aria-labelledby="characters-title">
+        <h2 id="characters-title">Personaggi</h2>
+        <div className="character-list">
+          {story.characters.map((char, index) => {
+            const role = story.casePlan?.participants?.find(person => person.name === char.name)?.role;
+            return (
+              <details key={char.name} name="character-sheet" className="paper-disclosure character-disclosure">
+                <summary><UserIcon aria-hidden="true" /><span>{char.name}</span><Chevron /></summary>
+                <div className="disclosure-body">
+                  {role && <p className="character-role">{role}</p>}
+                  <div className="character-actions">
+                    <button type="button" className="button button-primary" aria-label={char.name + ' – Scheda completa con tutti e tre i round'} onClick={() => handleDownload('character', index, 'all')}>Scheda completa (PDF)</button>
+                    <details className="round-disclosure">
+                      <summary className="button button-outline">I suoi round<Chevron /></summary>
+                      <div className="round-files">
+                        <button className="button button-outline round-initial" type="button" aria-label={char.name + ' – Scheda iniziale'} onClick={() => handleDownload('character', index)}>Scheda iniziale</button>
+                        {[1, 2, 3].map(round => <button key={round} className="button button-outline" type="button" aria-label={char.name + ' – Round ' + round} onClick={() => handleDownload('character', index, round)}>Round {round}</button>)}
+                      </div>
+                    </details>
+                  </div>
+                  <details className="reading-disclosure">
+                    <summary>Anteprima scheda riservata<Chevron /></summary>
+                    <div className="character-reading">
+                      <section><h3>Descrizione pubblica</h3><p className="paragraphs">{char.initialDescription}</p></section>
+                      <section><h3>Il tuo punto di vista</h3><p className="paragraphs">{char.relationships}</p></section>
+                      <section><h3>Cosa pensi degli altri</h3>
+                        <ul>{char.opinionsOnOthers?.map(op => <li key={op.characterName}><strong>{op.characterName}: </strong>{op.opinion}</li>)}</ul>
+                      </section>
+                      <section><h3>Segreti e motivazioni</h3><p className="paragraphs">{char.secretsAndMotives}</p></section>
+                    </div>
+                  </details>
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      </section>
+
+      <button type="button" onClick={onReset} className="button button-outline reset-story">
+        <ArrowUturnLeftIcon aria-hidden="true" /> Crea un’altra storia
+      </button>
 
       <div hidden aria-hidden="true">
         <div ref={commonDocRef}><CommonPdfContent story={story} /></div>
