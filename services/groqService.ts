@@ -20,7 +20,6 @@ const exact = (value: unknown, expected: unknown, path: Path, schema: Schema) =>
 const prompt = (instructions: string, context: unknown, input: unknown) => `${instructions}\nCONTESTO:\n${JSON.stringify(context)}\nINPUT:\n${JSON.stringify(input)}`;
 const BASE = `Scrivi in italiano naturale, concreto, senza ripetizioni. Rispetta esclusivamente i fatti canonici forniti e tutti i limiti di parole. Nessun nuovo fatto investigativo, prova o rapporto. Le informazioni pubbliche non rivelano colpevole, metodo o soluzione. Gli innocenti conoscono solo i fatti consentiti al loro round; non copiare note riservate. Restituisci solo JSON conforme allo schema.`;
 const publicContext = (p: CanonicalPlan) => ({ title: p.title, victim: p.victim, setting: p.setting, publicIntroductionFacts: p.publicIntroductionFacts, publicSceneFacts: p.publicSceneFacts, cast: p.cast.map(c => ({ id: c.id, name: c.name, publicRole: c.publicRole, publicFacts: c.publicFacts })) });
-const privateContext = (p: CanonicalPlan) => ({ ...publicContext(p), culpritId: p.culpritId, motive: p.motive, method: p.method, backstory: p.backstory, timeline: p.timeline, deduction: p.deduction });
 function uniqueExpected<T>(items: T[], allowed: string[], key: (item: T) => string): T[] {
   const seen = new Set<string>();
   return items.filter(item => { const identity = key(item); if (!allowed.includes(identity) || seen.has(identity)) return false; seen.add(identity); return true; });
@@ -216,11 +215,19 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
   try {
     runtime.progress('canonical_plan', 'Progettazione dei fatti e della cronologia.');
     const plan = await generateCanonicalPlan(runtime, playerCount, theme.trim());
-    const commonContext = publicContext(plan), solutionContext = { ...privateContext(plan), clues: plan.clues, castFacts: plan.cast.map(c => ({ id: c.id, truth: c.truth, alibi: c.alibi })) };
+    const commonContext = publicContext(plan);
+    const deductionClues = new Set(plan.deduction.flatMap(step => step.clueIds));
+    const solutionContext = {
+      title: plan.title, setting: plan.setting, victim: plan.victim,
+      culpritId: plan.culpritId, motive: plan.motive, method: plan.method,
+      backstory: plan.backstory, timeline: plan.timeline, deduction: plan.deduction,
+      cast: plan.cast.map(({ id, name, truth, alibi }) => ({ id, name, truth, alibi })),
+      clues: plan.clues.filter(clue => deductionClues.has(clue.id)).map(({ id, fact }) => ({ id, fact })),
+    };
     runtime.progress('common_document', 'Scrittura del documento comune e della soluzione.');
     const commonDraft = await validatedStage<CommonDraft>(runtime, 'common_document', 'common_document', prompt(`${BASE} Per introduction scrivi tre paragrafi di circa 90 parole ciascuno (270 totali). Per crimeSceneMapDescription scrivi altri tre paragrafi di circa 90 parole ciascuno con luoghi, accessi e oggetti coerenti. publicProfiles contiene una voce per ogni partecipante: characterName è il nome esatto, description è un paragrafo pubblico di circa 55 parole che include quel nome. Conta separatamente le parole in ogni campo prima di rispondere.`, commonContext, {}), commonDraftSchema, v => validateCommon(v, plan), commonContext, undefined, v => normalizeCommon(v, plan));
     const commonDocument: StoryData['commonDocument'] = { introduction: commonDraft.introduction, crimeSceneMapDescription: commonDraft.crimeSceneMapDescription, characterOverviews: plan.cast.map(c => commonDraft.publicProfiles.find(p => p.characterName === c.name)!.description).join('\n\n') };
-    const solution = await validatedStage<StoryData['solution']>(runtime, 'solution', 'solution', prompt(`${BASE} Dossier riservato all'organizzatore: culprits contiene il nome dell'unico colpevole. Movente 120–200 parole, metodo how 120–200, backstory 200–300. deductionChain 4–6 passaggi di 25–80 parole sostenuti dagli indizi citati.`, solutionContext, {}), solutionSchema, v => validateSolution(v, plan), solutionContext);
+    const solution = await validatedStage<StoryData['solution']>(runtime, 'solution', 'solution', prompt(`${BASE} Dossier riservato all'organizzatore: culprits contiene il nome dell'unico colpevole. Movente 120–200 parole, metodo how 120–200, backstory 200–300. deductionChain: riprendi esattamente il numero di passaggi nella deduzione canonica, circa 45 parole per passaggio. Cita gli ID degli indizi associati nel contesto.`, solutionContext, {}), solutionSchema, v => validateSolution(v, plan), solutionContext);
     const characters: Character[] = [], evidence: EvidenceClue[] = [], tasks: Array<() => Promise<void>> = [];
     let completed = 0;
     const cardBatchSize = playerCount > 8 ? 1 : 2;
