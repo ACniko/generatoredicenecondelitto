@@ -24,7 +24,7 @@ test('all requests share maximum concurrency two; metadata and strict payload su
  await new Promise(r=>setTimeout(r,5));assert.equal(releases.length,2);releases.splice(0).forEach(r=>r());
  await new Promise(r=>setTimeout(r,5));releases.splice(0).forEach(r=>r());await Promise.all(pending);
  assert.equal(max,2);assert.equal(runtime.checkpoint.metrics.length,4);assert.equal(runtime.checkpoint.metrics[0].promptTokens,12);
- assert.equal(bodies[0].response_format.json_schema.schema.additionalProperties,false);assert.equal(bodies[0].phase,'canonical_plan');assert.equal(bodies[0].model,'openai/gpt-oss-120b');
+ assert.equal(bodies[0].response_format.json_schema.schema.additionalProperties,false);assert.equal(bodies[0].phase,'canonical_plan');assert.equal(bodies[0].model,undefined);
  }finally{global.fetch=previous}
 });
 test('long 429 pauses queue and resumes same checkpoint explicitly without losing successes',async()=>{
@@ -69,4 +69,17 @@ test('non-quota pause stops queued requests while preserving active worker resul
  const previous=global.fetch;const releases=[];let calls=0;
  global.fetch=async()=>{calls++;await new Promise(resolve=>releases.push(resolve));return reply()};
  try{const runtime=createGenerationRuntime(8,'tema');const pending=Promise.allSettled(Array.from({length:3},()=>runtime.requestJson('p','character_batch',schema)));await new Promise(r=>setTimeout(r,5));runtime.pause(Error('bad stage'));releases.splice(0).forEach(r=>r());const outcomes=await pending;assert.equal(calls,2);assert.equal(outcomes.filter(r=>r.status==='fulfilled').length,2);assert.equal(outcomes.filter(r=>r.status==='rejected').length,1)}finally{global.fetch=previous}
+});
+test('a second 429 pauses without a third request and keeps prior work', async () => {
+  const previous = global.fetch;
+  let calls = 0;
+  global.fetch = async () => { calls++; return reply(429, {}, { 'Retry-After': '1' }); };
+  try {
+    const runtime = createGenerationRuntime(5, 'Villa');
+    runtime.saveStage('canonical_outline', { title: 'Villa' }, true);
+    await assert.rejects(runtime.requestJson('p', 'canonical_plan', schema), GenerationPausedError);
+    assert.equal(calls, 2);
+    assert.equal(runtime.checkpoint.status, 'paused');
+    assert.equal(runtime.getStage('canonical_outline').validated, true);
+  } finally { global.fetch = previous; }
 });

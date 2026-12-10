@@ -8,37 +8,37 @@ export interface StoryQualityAudit {
 
 const CLUE_TYPES = ['decisive', 'corroborating', 'red-herring'] as const;
 export const STORY_CONTENT_LIMITS = {
-  commonIntroduction: 200,
+  commonIntroduction: 100,
   commonIntroductionMax: 350,
-  crimeScene: 200,
+  crimeScene: 90,
   crimeSceneMax: 350,
-  characterOverviewPerPlayer: 45,
+  characterOverviewPerPlayer: 20,
   characterOverviewMaxPerPlayer: 70,
-  initialDescription: 100,
+  initialDescription: 55,
   initialDescriptionMax: 140,
-  relationships: 180,
+  relationships: 65,
   relationshipsMax: 260,
-  roundInfo: 150,
+  roundInfo: 55,
   roundInfoMax: 190,
-  secretsAndMotives: 180,
+  secretsAndMotives: 65,
   secretsAndMotivesMax: 260,
-  opinionMin: 45,
+  opinionMin: 12,
   opinionMax: 65,
-  motive: 120,
+  motive: 55,
   motiveMax: 200,
-  method: 120,
+  method: 55,
   methodMax: 200,
-  backstory: 200,
+  backstory: 85,
   backstoryMax: 300,
   deductionSteps: 4,
   deductionStepsMax: 6,
-  deductionStep: 25,
+  deductionStep: 14,
   deductionStepMax: 80,
-  clue: 40,
+  clue: 22,
   clueMax: 55,
-  clueSolutionLink: 15,
+  clueSolutionLink: 10,
   clueSolutionLinkMax: 45,
-  clueOrganizerNote: 10,
+  clueOrganizerNote: 8,
   clueOrganizerNoteMax: 45,
 } as const;
 const ROUND_LABELS = ['Fatti che conosci:', 'Cosa puoi rivelare:', 'Obiettivo concreto:', 'Informazione nuova:'] as const;
@@ -110,6 +110,8 @@ export function auditStoryQuality(
     return { valid: false, errors: ['La storia generata non è un oggetto valido.'], warnings };
   }
 
+  const essential = input.edition === 'essential';
+  const minimumWords = essential ? () => {} : addMinimumWordsError;
   addRequiredTextError(errors, input.title, 'titolo');
 
   const commonDocument = input.commonDocument;
@@ -119,9 +121,9 @@ export function auditStoryQuality(
     addRequiredTextError(errors, commonDocument.introduction, 'introduzione');
     addRequiredTextError(errors, commonDocument.crimeSceneMapDescription, 'descrizione della scena del crimine');
     addRequiredTextError(errors, commonDocument.characterOverviews, 'riepilogo dei personaggi');
-    addMinimumWordsError(errors, commonDocument.introduction, 'introduzione', STORY_CONTENT_LIMITS.commonIntroduction);
-    addMinimumWordsError(errors, commonDocument.crimeSceneMapDescription, 'descrizione della scena del crimine', STORY_CONTENT_LIMITS.crimeScene);
-    addMinimumWordsError(errors, commonDocument.characterOverviews, 'riepilogo dei personaggi', expectedPlayerCount * STORY_CONTENT_LIMITS.characterOverviewPerPlayer);
+    minimumWords(errors, commonDocument.introduction, 'introduzione', STORY_CONTENT_LIMITS.commonIntroduction);
+    minimumWords(errors, commonDocument.crimeSceneMapDescription, 'descrizione della scena del crimine', STORY_CONTENT_LIMITS.crimeScene);
+    minimumWords(errors, commonDocument.characterOverviews, 'riepilogo dei personaggi', expectedPlayerCount * STORY_CONTENT_LIMITS.characterOverviewPerPlayer);
     addMaximumWordsError(errors, commonDocument.introduction, 'introduzione', STORY_CONTENT_LIMITS.commonIntroductionMax);
     addMaximumWordsError(errors, commonDocument.crimeSceneMapDescription, 'descrizione della scena del crimine', STORY_CONTENT_LIMITS.crimeSceneMax);
     addMaximumWordsError(errors, commonDocument.characterOverviews, 'riepilogo dei personaggi', expectedPlayerCount * STORY_CONTENT_LIMITS.characterOverviewMaxPerPlayer);
@@ -177,7 +179,7 @@ export function auditStoryQuality(
       secretsAndMotives: STORY_CONTENT_LIMITS.secretsAndMotives,
     };
     for (const field of REQUIRED_CHARACTER_TEXT_FIELDS) {
-      if (nonEmptyString(character[field]) && wordCount(character[field]) < minimumFieldWords[field]) {
+      if (!essential && nonEmptyString(character[field]) && wordCount(character[field]) < minimumFieldWords[field]) {
         errors.push(`La scheda ${position} è troppo breve in ${field}: servono almeno ${minimumFieldWords[field]} parole.`);
       }
     }
@@ -210,7 +212,7 @@ export function auditStoryQuality(
         }
         addRequiredTextError(errors, opinion.characterName, `personaggio ${position}: nome nell’opinione ${opinionIndex + 1}`);
         addRequiredTextError(errors, opinion.opinion, `personaggio ${position}: testo dell’opinione ${opinionIndex + 1}`);
-        if (nonEmptyString(opinion.opinion) && wordCount(opinion.opinion) < STORY_CONTENT_LIMITS.opinionMin) {
+        if (!essential && nonEmptyString(opinion.opinion) && wordCount(opinion.opinion) < STORY_CONTENT_LIMITS.opinionMin) {
           errors.push(`L’opinione ${opinionIndex + 1} del personaggio ${position} è troppo breve: servono almeno ${STORY_CONTENT_LIMITS.opinionMin} parole.`);
         }
         if (nonEmptyString(opinion.opinion) && wordCount(opinion.opinion) > STORY_CONTENT_LIMITS.opinionMax) {
@@ -243,9 +245,9 @@ export function auditStoryQuality(
     for (const field of ['motive', 'how', 'backstory'] as const) {
       addRequiredTextError(errors, solution[field], `soluzione: ${field}`);
     }
-    addMinimumWordsError(errors, solution.motive, 'soluzione: motive', STORY_CONTENT_LIMITS.motive);
-    addMinimumWordsError(errors, solution.how, 'soluzione: how', STORY_CONTENT_LIMITS.method);
-    addMinimumWordsError(errors, solution.backstory, 'soluzione: backstory', STORY_CONTENT_LIMITS.backstory);
+    minimumWords(errors, solution.motive, 'soluzione: motive', STORY_CONTENT_LIMITS.motive);
+    minimumWords(errors, solution.how, 'soluzione: how', STORY_CONTENT_LIMITS.method);
+    minimumWords(errors, solution.backstory, 'soluzione: backstory', STORY_CONTENT_LIMITS.backstory);
     addMaximumWordsError(errors, solution.motive, 'soluzione: motive', STORY_CONTENT_LIMITS.motiveMax);
     addMaximumWordsError(errors, solution.how, 'soluzione: how', STORY_CONTENT_LIMITS.methodMax);
     addMaximumWordsError(errors, solution.backstory, 'soluzione: backstory', STORY_CONTENT_LIMITS.backstoryMax);
@@ -279,7 +281,7 @@ export function auditStoryQuality(
       }
       solution.deductionChain.forEach((step, index) => {
         if (!nonEmptyString(step)) errors.push('Ogni passaggio della catena di deduzione deve contenere testo non vuoto.');
-        else addMinimumWordsError(errors, step, `deduzione, passaggio ${index + 1}`, STORY_CONTENT_LIMITS.deductionStep);
+        else minimumWords(errors, step, `deduzione, passaggio ${index + 1}`, STORY_CONTENT_LIMITS.deductionStep);
         addMaximumWordsError(errors, step, `deduzione, passaggio ${index + 1}`, STORY_CONTENT_LIMITS.deductionStepMax);
       });
     }
@@ -311,11 +313,11 @@ export function auditStoryQuality(
     for (const field of ['id', 'title', 'content', 'solutionLink', 'organizerNote'] as const) {
       addRequiredTextError(errors, clue[field], `indizio ${position}: ${field}`);
     }
-    addMinimumWordsError(errors, clue.content, `indizio ${position}: content`, STORY_CONTENT_LIMITS.clue);
+    minimumWords(errors, clue.content, `indizio ${position}: content`, STORY_CONTENT_LIMITS.clue);
     addMaximumWordsError(errors, clue.content, `indizio ${position}: content`, STORY_CONTENT_LIMITS.clueMax);
-    addMinimumWordsError(errors, clue.solutionLink, `indizio ${position}: solutionLink`, STORY_CONTENT_LIMITS.clueSolutionLink);
+    minimumWords(errors, clue.solutionLink, `indizio ${position}: solutionLink`, STORY_CONTENT_LIMITS.clueSolutionLink);
     addMaximumWordsError(errors, clue.solutionLink, `indizio ${position}: solutionLink`, STORY_CONTENT_LIMITS.clueSolutionLinkMax);
-    addMinimumWordsError(errors, clue.organizerNote, `indizio ${position}: organizerNote`, STORY_CONTENT_LIMITS.clueOrganizerNote);
+    minimumWords(errors, clue.organizerNote, `indizio ${position}: organizerNote`, STORY_CONTENT_LIMITS.clueOrganizerNote);
     addMaximumWordsError(errors, clue.organizerNote, `indizio ${position}: organizerNote`, STORY_CONTENT_LIMITS.clueOrganizerNoteMax);
 
     if (nonEmptyString(clue.id)) {
@@ -361,7 +363,7 @@ export function auditStoryQuality(
         if (nonEmptyString(clue.solutionLink)) {
           const link = clue.solutionLink.trim();
           const words = wordCount(link);
-          if (words < 15 || !/(?:dimostr|colleg|deduc|esclud|conferm|identific|prov|rivel|mostr)/iu.test(link)) {
+          if ((!essential && words < STORY_CONTENT_LIMITS.clueSolutionLink) || !/(?:dimostr|colleg|deduc|esclud|conferm|identific|prov|rivel|mostr)/iu.test(link)) {
             errors.push(`Il collegamento alla soluzione dell’indizio decisivo ${position} è troppo generico: spiega quale deduzione consente.`);
           }
         }

@@ -121,12 +121,12 @@ test('structured-output validation failures are marked for a client retry', asyn
 });
 
 test('explicit phases enforce server caps and reasoning policy', async () => {
-  const caps = { canonical_plan: 32768, common_document: 8192, solution: 8192, evidence_batch: 4096, character_batch: 16384, field_repair: 8192, story_verification: 8192, themes: 4096 };
+  const caps = { canonical_plan: 8192, canonical_clues: 2048, common_document: 2304, solution: 1792, evidence_batch: 1536, character_batch: 3072, field_repair: 2304, story_verification: 8192, themes: 4096 };
   for (const [phase, cap] of Object.entries(caps)) {
     const { captured, response } = await callHandler({ prompt: 'Generate JSON', phase, max_completion_tokens: 999999, reasoning_effort: 'high' });
     assert.equal(captured.max_completion_tokens, cap);
-    assert.equal(captured.model, phase === 'themes' ? 'openai/gpt-oss-20b' : 'openai/gpt-oss-120b');
-    assert.equal(captured.reasoning_effort, phase === 'themes' ? 'low' : 'medium');
+    assert.equal(captured.model, ['canonical_plan', 'solution', 'field_repair', 'story_verification'].includes(phase) ? 'openai/gpt-oss-120b' : 'openai/gpt-oss-20b');
+    assert.equal(captured.reasoning_effort, 'low');
     assert.equal(response.body.metadata.phase, phase);
   }
 });
@@ -214,34 +214,34 @@ test('verification endpoint applies its phase budget and rejects other phases', 
   }
 });
 
-test('server experiments opt prose into low reasoning and support budget rollback', async () => {
+test('server uses the smaller prose model even for an older browser payload', async () => {
   const previousEffort = process.env.AI_PROSE_REASONING_EFFORT;
   const previousBudgets = process.env.AI_PHASE_BUDGETS;
   try {
     delete process.env.AI_PROSE_REASONING_EFFORT;
     delete process.env.AI_PHASE_BUDGETS;
-    assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'medium');
+    assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'low');
     process.env.AI_PROSE_REASONING_EFFORT = 'low';
-    for (const phase of ['common_document', 'solution', 'evidence_batch', 'character_batch', 'field_repair']) {
+    for (const phase of ['common_document', 'canonical_clues', 'evidence_batch', 'character_batch']) {
       const { captured, response } = await callHandler({ prompt: 'JSON', phase });
       assert.equal(captured.reasoning_effort, 'low');
       assert.equal(response.body.metadata.reasoningEffort, 'low');
-      assert.equal(response.body.metadata.model, 'openai/gpt-oss-120b');
+      assert.equal(response.body.metadata.model, 'openai/gpt-oss-20b');
       assert.equal(response.body.metadata.maxCompletionTokens, captured.max_completion_tokens);
     }
     for (const phase of ['canonical_plan', 'story_verification']) {
-      assert.equal((await callHandler({ prompt: 'JSON', phase })).captured.reasoning_effort, 'medium');
+      assert.equal((await callHandler({ prompt: 'JSON', phase })).captured.reasoning_effort, 'low');
     }
     process.env.AI_PROSE_REASONING_EFFORT = 'high';
-    assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'medium');
+    assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'low');
     process.env.AI_PHASE_BUDGETS = 'legacy';
-    const rollback = await callHandler({ prompt: 'JSON', phase: 'evidence_batch' });
-    assert.equal(rollback.captured.max_completion_tokens, 65536);
+    const rollback = await callHandler({ prompt: 'JSON', phase: 'evidence_batch', model: 'openai/gpt-oss-120b' });
+    assert.equal(rollback.captured.max_completion_tokens, 1536);
     assert.equal(rollback.response.body.metadata.phase, 'evidence_batch');
-    assert.equal(rollback.captured.model, 'openai/gpt-oss-120b');
+    assert.equal(rollback.captured.model, 'openai/gpt-oss-20b');
     assert.equal((await callHandler({ prompt: 'JSON', phase: 'themes' })).captured.max_completion_tokens, 4096);
     process.env.AI_PHASE_BUDGETS = 'invalid';
-    assert.equal((await callHandler({ prompt: 'JSON', phase: 'evidence_batch' })).captured.max_completion_tokens, 4096);
+    assert.equal((await callHandler({ prompt: 'JSON', phase: 'evidence_batch' })).captured.max_completion_tokens, 1536);
   } finally {
     if (previousEffort === undefined) delete process.env.AI_PROSE_REASONING_EFFORT;
     else process.env.AI_PROSE_REASONING_EFFORT = previousEffort;
@@ -257,4 +257,24 @@ test('large final verification prompts fit the server ceiling and oversized prom
   const rejected = await callHandler({ phase: 'story_verification', prompt: 'a'.repeat(500001) });
   assert.equal(rejected.response.statusCode, 400);
   assert.equal(rejected.captured, undefined);
+});
+test('Preview tries Qwen on quota exhaustion and preserves strict output', async () => {
+  const prior = process.env.VERCEL_ENV;
+  process.env.VERCEL_ENV = 'preview';
+  const calls = [];
+  const output = { type: 'json_schema', json_schema: { name: 'solution', strict: true, schema: { type: 'object' } } };
+  try {
+    const { response } = await callHandler({ phase: 'solution', prompt: 'JSON', response_format: output }, async request => {
+      calls.push(request);
+      if (calls.length === 1) throw Object.assign(new Error('Rate limited'), { status: 429 });
+      return { choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }] };
+    });
+    assert.deepEqual(calls.map(request => request.model), ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b']);
+    assert.deepEqual(calls[1].response_format, output);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.metadata.model, 'qwen/qwen3.8-27b');
+  } finally {
+    if (prior === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prior;
+  }
 });

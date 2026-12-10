@@ -1,9 +1,8 @@
 import React, { useRef } from 'react';
 import type { StoryData, Character } from '../types';
-import { UserIcon, BookOpenIcon, KeyIcon, ArrowUturnLeftIcon, MapIcon } from './icons';
+import { BookOpenIcon, KeyIcon, ArrowUturnLeftIcon, MapIcon } from './icons';
 
-declare const jspdf: any;
-declare const html2canvas: any;
+import { documentBlocks, makeTextPdf } from '../services/pdfExport';
 
 interface StoryDisplayProps {
   story: StoryData;
@@ -28,62 +27,6 @@ type StoryWithOptionalEvidence = StoryData & {
 
 const A4_CSS_WIDTH = 794;
 const A4_CSS_HEIGHT = 1123;
-const PDF_OPTIONS = {
-  scale: 2,
-  useCORS: true,
-  backgroundColor: '#ffffff',
-  logging: false,
-};
-
-/** Render each semantic page separately so PDF pagination never cuts through a long page image. */
-const generatePdf = async (element: HTMLElement, filename: string) => {
-  if (!element || typeof html2canvas !== 'function' || !jspdf?.jsPDF) {
-    throw new Error('Il generatore PDF non è disponibile in questo momento.');
-  }
-
-  const renderHost = element.parentElement;
-  if (!renderHost) throw new Error('Impossibile preparare il documento PDF.');
-
-  const originalStyles = {
-    position: renderHost.style.position,
-    left: renderHost.style.left,
-    top: renderHost.style.top,
-    zIndex: renderHost.style.zIndex,
-  };
-
-  try {
-    // html2canvas cannot reliably capture content thousands of pixels off screen.
-    renderHost.style.position = 'fixed';
-    renderHost.style.left = '0';
-    renderHost.style.top = '0';
-    renderHost.style.zIndex = '-1';
-
-    const pages = Array.from(element.querySelectorAll<HTMLElement>('.pdf-page'));
-    const renderPages = pages.length ? pages : [element];
-    const pdf = new jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-
-    for (let index = 0; index < renderPages.length; index += 1) {
-      const page = renderPages[index];
-      if (page.scrollHeight > A4_CSS_HEIGHT + 1) {
-        throw new Error(`La pagina ${index + 1} supera il formato A4.`);
-      }
-      const canvas = await html2canvas(page, PDF_OPTIONS);
-      if (index > 0) pdf.addPage('a4', 'portrait');
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
-      // Keep the folio outside the page image; page content is laid out with a bottom margin.
-      pdf.setFontSize(8);
-      pdf.setTextColor(100);
-      pdf.text(`${index + 1} / ${renderPages.length}`, 105, 293, { align: 'center' });
-    }
-    pdf.save(filename);
-  } finally {
-    renderHost.style.position = originalStyles.position;
-    renderHost.style.left = originalStyles.left;
-    renderHost.style.top = originalStyles.top;
-    renderHost.style.zIndex = originalStyles.zIndex;
-  }
-};
-
 const pdfPageStyle: React.CSSProperties = {
   boxSizing: 'border-box',
   width: `${A4_CSS_WIDTH}px`,
@@ -96,8 +39,8 @@ const pdfPageStyle: React.CSSProperties = {
   lineHeight: 1.55,
 };
 
-const Page: React.FC<{ children: React.ReactNode; compact?: boolean }> = ({ children, compact = false }) => (
-  <section className="pdf-page" style={compact ? { ...pdfPageStyle, padding: '48px 54px 70px', fontSize: '14px', lineHeight: 1.4 } : pdfPageStyle}>{children}</section>
+const Page: React.FC<{ children: React.ReactNode; compact?: boolean; round?: number }> = ({ children, compact = false, round }) => (
+  <section className="pdf-page" data-round={round} style={compact ? { ...pdfPageStyle, padding: '48px 54px 70px', fontSize: '14px', lineHeight: 1.4 } : pdfPageStyle}>{children}</section>
 );
 
 const PageTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -152,7 +95,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
   const solutionRef = useRef<HTMLDivElement>(null);
   const characterRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  const handleDownload = async (type: 'rules' | 'solution' | 'character' | 'common', index?: number) => {
+  const handleDownload = async (type: 'rules' | 'solution' | 'character' | 'common', index?: number, round?: number) => {
     let element: HTMLElement | null = null;
     let filename = '';
     if (type === 'rules') {
@@ -166,12 +109,15 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
       filename = 'Documento_Comune_Cena_Con_Delitto.pdf';
     } else if (type === 'character' && index !== undefined) {
       element = characterRefs.current[index];
-      filename = `Personaggio_${story.characters[index].name.trim().replace(/\s+/g, '_')}.pdf`;
+      filename = `Personaggio_${story.characters[index].name.trim().replace(/\s+/g, '_')}_${round ? 'Round_' + round : 'Inizio'}.pdf`;
     }
 
     if (!element || !filename) return;
     try {
-      await generatePdf(element, filename);
+      const blocks = documentBlocks(element, round);
+      if (!blocks.length) throw new Error('Documento vuoto.');
+      const pdf = await makeTextPdf(blocks);
+      pdf.save(filename);
     } catch (error) {
       console.error('PDF generation failed', error);
       window.alert('Non è stato possibile creare il PDF. Riprova tra poco.');
@@ -189,7 +135,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
         <div className="bg-gray-700/50 p-6 rounded-lg">
           <h3 className="text-xl font-bold text-amber-400 mb-4 border-b border-amber-800 pb-2">Materiale comune (per tutti)</h3>
           <button onClick={() => handleDownload('common')} className="w-full flex items-center justify-center gap-3 bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg">
-            <MapIcon className="w-6 h-6" /> Scarica mappa, introduzione e personaggi
+            <MapIcon className="w-6 h-6" /> Scarica introduzione, scena e personaggi
           </button>
         </div>
 
@@ -209,9 +155,11 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
             <h3 className="text-xl font-bold text-amber-400 mb-4 border-b border-amber-800 pb-2">Schede personaggio (individuali)</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {story.characters.map((char, index) => (
-                <button key={`${char.name}-${index}`} onClick={() => handleDownload('character', index)} className="flex items-center gap-2 bg-gray-600 hover:bg-gray-500 text-white font-semibold py-2 px-3 rounded-md">
-                  <UserIcon className="w-5 h-5" /><span>{char.name}</span>
-                </button>
+                <div key={char.name} className="rounded border border-slate-500 p-3">
+                  <h4 className="font-semibold">{char.name}</h4>
+                  <button type="button" className="px-2 py-2 underline" aria-label={char.name + ' – Scheda iniziale'} onClick={() => handleDownload('character', index)}>Scheda iniziale</button>
+                  {[1, 2, 3].map(round => <button key={round} type="button" className="px-2 py-2 underline" aria-label={char.name + ' – Round ' + round} onClick={() => handleDownload('character', index, round)}>Round {round}</button>)}
+                </div>
               ))}
             </div>
           </div>
@@ -264,28 +212,27 @@ const RulesPdfContent: React.FC = () => (
     <Page>
       <PageTitle>Guida dell’organizzatore</PageTitle>
       <SectionTitle>Obiettivo e preparazione</SectionTitle>
-      <Text>L’obiettivo è ricostruire il delitto attraverso domande, interpretazione dei personaggi e confronto degli indizi. La partita completa dura circa 2 ore e 30 minuti; prevedi 2–3 ore con cena e pause.</Text>
+      <Text>L’obiettivo è ricostruire il delitto attraverso domande, interpretazione dei personaggi e confronto degli indizi. La partita dura circa 60 minuti. Aggiungi a parte il tempo per cena e pause.</Text>
       <ol style={{ paddingLeft: 24 }}>
         <li>Stampa una copia del documento comune e una scheda riservata per ciascun partecipante.</li>
         <li>Conserva per te la guida e la soluzione: contengono spoiler e collegamenti tra le prove.</li>
-        <li>Separa le informazioni di ogni round e consegnale solo al momento indicato.</li>
+        <li>Consegna all’inizio la scheda iniziale di ciascuno, poi soltanto il PDF personale del round annunciato.</li>
         <li>Concorda che i giocatori possono proteggere i segreti del personaggio, ma non modificare i fatti riportati nelle prove.</li>
       </ol>
       <SectionTitle>Scansione consigliata</SectionTitle>
       <ul style={{ paddingLeft: 24 }}>
-        <li><strong>Accoglienza e lettura comune — 15 minuti:</strong> presenta il caso, la scena e i personaggi.</li>
-        <li><strong>Preparazione dei ruoli — 10 minuti:</strong> distribuisci le schede; ognuno legge in silenzio la parte pubblica e i propri obiettivi.</li>
-        <li><strong>Round 1 — 30 minuti:</strong> presentazioni, relazioni e primi alibi. Incoraggia tutti a parlare con almeno tre persone.</li>
+        <li><strong>Accoglienza e lettura comune — 7 minuti:</strong> presenta il caso, la scena e i personaggi.</li>
+        <li><strong>Preparazione dei ruoli — 5 minuti:</strong> distribuisci le schede; ognuno legge in silenzio la parte pubblica e i propri obiettivi.</li>
+        <li><strong>Round 1 — 12 minuti:</strong> presentazioni, relazioni e primi alibi. Incoraggia tutti a parlare con almeno tre persone.</li>
       </ul>
     </Page>
     <Page>
       <PageTitle>Conduzione dei round</PageTitle>
       <ul style={{ paddingLeft: 24 }}>
-        <li><strong>Round 2 — 35 minuti:</strong> annuncia il round, poi consegna o fai leggere solo le nuove informazioni e gli indizi assegnati. Lascia tempo per interrogatori mirati.</li>
-        <li><strong>Pausa — 10 minuti:</strong> i giocatori possono riordinare gli appunti; non anticipare le informazioni successive.</li>
-        <li><strong>Round 3 — 35 minuti:</strong> distribuisci le ultime rivelazioni e gli indizi. Invita il gruppo a confrontare orari, moventi e prove.</li>
-        <li><strong>Accuse e confronto — 20 minuti:</strong> ogni persona indica un sospetto e motiva l’accusa con almeno una prova. Concedi una breve replica ai sospettati.</li>
-        <li><strong>Rivelazione — 15 minuti:</strong> leggi la soluzione e ricostruisci la catena di deduzioni, chiarendo anche i depistaggi.</li>
+        <li><strong>Round 2 — 12 minuti:</strong> annuncia il round, poi consegna o fai leggere solo le nuove informazioni e gli indizi assegnati. Lascia tempo per interrogatori mirati.</li>
+        <li><strong>Round 3 — 12 minuti:</strong> distribuisci le ultime rivelazioni e gli indizi. Invita il gruppo a confrontare orari, moventi e prove.</li>
+        <li><strong>Accuse e confronto — 7 minuti:</strong> ogni persona indica un sospetto e motiva l’accusa con almeno una prova. Concedi una breve replica ai sospettati.</li>
+        <li><strong>Rivelazione — 5 minuti:</strong> leggi la soluzione e ricostruisci la catena di deduzioni, chiarendo anche i depistaggi.</li>
       </ul>
       <SectionTitle>Gestire gli indizi privati</SectionTitle>
       <Text>Le prove con destinatario specifico restano inizialmente private: il proprietario decide quando mostrarle o raccontarle, salvo che la scheda dica diversamente. Se la partita si blocca, invita i giocatori a condividere un fatto concreto invece di rivelare direttamente la conclusione. Controlla che nessun round venga distribuito in anticipo.</Text>
@@ -301,7 +248,7 @@ const RulesPdfContent: React.FC = () => (
       </ul>
       <SectionTitle>Discussione finale</SectionTitle>
       <Text>Dopo la soluzione, chiedi quali indizi sono stati decisivi, quali sospetti erano plausibili e quali informazioni sono state comunicate troppo tardi o troppo presto. Il confronto aiuta a chiudere la storia e a migliorare le partite successive.</Text>
-      <p style={{ marginTop: 38, borderTop: '1px solid #d1d5db', paddingTop: 14, color: '#4b5563' }}>Durata prevista senza cena: circa 170 minuti. Aggiungi il tempo del pasto e delle pause per una serata da 2–3 ore.</p>
+      <p style={{ marginTop: 38, borderTop: '1px solid #d1d5db', paddingTop: 14, color: '#4b5563' }}>Durata prevista: circa 60 minuti di gioco, esclusi pasto ed eventuali pause.</p>
     </Page>
   </>
 );
@@ -314,7 +261,8 @@ const SolutionPdfContent: React.FC<{ story: StoryData }> = ({ story }) => {
   return (
     <>
       <Page>
-        <PageTitle>Soluzione — {story.title}</PageTitle>
+        <PageTitle>Soluzione — {story.title} (SPOILER)</PageTitle>
+        {story.verificationWarning && <Text>{story.verificationWarning}</Text>}
         <div style={{ border: '2px solid #b91c1c', padding: 16, marginBottom: 24, color: '#991b1b' }}><strong>SPOILER:</strong> riservato all’organizzatore. Non consegnare ai partecipanti prima della conclusione.</div>
         <SectionTitle>Il colpevole</SectionTitle>
         <Text>{story.solution.culprits?.join(' e ')}</Text>
@@ -384,8 +332,8 @@ const CharacterPdfContent: React.FC<{ character: Character; story: StoryData }> 
         <Text>{character.secretsAndMotives}</Text>
       </Page>
       {[1, 2, 3].map((round, index) => (
-        <Page key={round} compact>
-          <PageTitle>Informazioni riservate — Round {round}</PageTitle>
+        <Page key={round} round={round} compact>
+          <PageTitle>{character.name} — Round {round}</PageTitle>
           <p style={{ color: '#4b5563', fontStyle: 'italic' }}>Leggi questa sezione soltanto quando l’organizzatore annuncia il round.</p>
           <Text>{[character.round1Info, character.round2Info, character.round3Info][index]}</Text>
           {roundClues[index].length > 0 && <>

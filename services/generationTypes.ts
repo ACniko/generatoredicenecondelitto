@@ -1,7 +1,7 @@
 import type { StoryData } from '../types';
 
 export const PIPELINE_VERSION = 'compact-v1';
-export type GenerationPhase = 'canonical_plan' | 'common_document' | 'solution' | 'evidence_batch' | 'character_batch' | 'field_repair' | 'story_verification';
+export type GenerationPhase = 'canonical_plan' | 'canonical_clues' | 'common_document' | 'solution' | 'evidence_batch' | 'character_batch' | 'field_repair' | 'story_verification';
 export type GenerationStatus = 'running' | 'waiting' | 'paused' | 'complete';
 
 export interface RequestMetric {

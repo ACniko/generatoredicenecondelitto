@@ -60,14 +60,14 @@ test('accetta storie complete per 4, 8 e 12 partecipanti', () => {
 
 test('espone le soglie approvate per il contenuto', () => {
   assert.deepEqual(STORY_CONTENT_LIMITS, {
-    commonIntroduction: 200, commonIntroductionMax: 350, crimeScene: 200, crimeSceneMax: 350,
-    characterOverviewPerPlayer: 45, characterOverviewMaxPerPlayer: 70,
-    initialDescription: 100, initialDescriptionMax: 140, relationships: 180, relationshipsMax: 260,
-    roundInfo: 150, roundInfoMax: 190, secretsAndMotives: 180, secretsAndMotivesMax: 260,
-    opinionMin: 45, opinionMax: 65,
-    motive: 120, motiveMax: 200, method: 120, methodMax: 200, backstory: 200, backstoryMax: 300,
-    deductionSteps: 4, deductionStepsMax: 6, deductionStep: 25, deductionStepMax: 80, clue: 40, clueMax: 55,
-    clueSolutionLink: 15, clueSolutionLinkMax: 45, clueOrganizerNote: 10, clueOrganizerNoteMax: 45,
+    commonIntroduction: 100, commonIntroductionMax: 350, crimeScene: 90, crimeSceneMax: 350,
+    characterOverviewPerPlayer: 20, characterOverviewMaxPerPlayer: 70,
+    initialDescription: 55, initialDescriptionMax: 140, relationships: 65, relationshipsMax: 260,
+    roundInfo: 55, roundInfoMax: 190, secretsAndMotives: 65, secretsAndMotivesMax: 260,
+    opinionMin: 12, opinionMax: 65,
+    motive: 55, motiveMax: 200, method: 55, methodMax: 200, backstory: 85, backstoryMax: 300,
+    deductionSteps: 4, deductionStepsMax: 6, deductionStep: 14, deductionStepMax: 80, clue: 22, clueMax: 55,
+    clueSolutionLink: 10, clueSolutionLinkMax: 45, clueOrganizerNote: 8, clueOrganizerNoteMax: 45,
   });
 });
 
@@ -81,13 +81,13 @@ test('rifiuta conteggi di giocatori fuori da 4–12', () => {
 
 test('richiede introduzione, scena e riepilogo sostanziosi con ogni nome', () => {
   const story = makeStory(4);
-  story.commonDocument.introduction = words(199);
-  story.commonDocument.crimeSceneMapDescription = words(199);
-  story.commonDocument.characterOverviews = `Personaggio 1 ${words(177)}`;
+  story.commonDocument.introduction = words(99);
+  story.commonDocument.crimeSceneMapDescription = words(89);
+  story.commonDocument.characterOverviews = `Personaggio 1 ${words(77)}`;
   const errors = auditStoryQuality(story, 4).errors;
-  assert.ok(errors.some((error) => error.includes('introduzione') && error.includes('200')));
-  assert.ok(errors.some((error) => error.includes('scena') && error.includes('200')));
-  assert.ok(errors.some((error) => error.includes('riepilogo') && error.includes('180')));
+  assert.ok(errors.some((error) => error.includes('introduzione') && error.includes('100')));
+  assert.ok(errors.some((error) => error.includes('scena') && error.includes('90')));
+  assert.ok(errors.some((error) => error.includes('riepilogo') && error.includes('80')));
   assert.ok(errors.some((error) => error.includes('Personaggio 2')));
 });
 
@@ -103,18 +103,18 @@ test('richiede tutte le sezioni dei round e un obiettivo rivolto a un altro pers
 
 test('applica i minimi delle schede, i limiti delle opinioni e della soluzione', () => {
   const story = makeStory(4);
-  story.characters[0].initialDescription = words(99);
-  story.characters[0].relationships = words(179);
-  story.characters[0].round2Info = roundText('Personaggio 2', 2).split(' ').slice(0, 149).join(' ');
-  story.characters[0].secretsAndMotives = words(179);
-  story.characters[0].opinionsOnOthers[0].opinion = words(44);
+  story.characters[0].initialDescription = words(54);
+  story.characters[0].relationships = words(64);
+  story.characters[0].round2Info = roundText('Personaggio 2', 2).split(' ').slice(0, 54).join(' ');
+  story.characters[0].secretsAndMotives = words(64);
+  story.characters[0].opinionsOnOthers[0].opinion = words(11);
   story.characters[0].opinionsOnOthers[1].opinion = words(66);
-  story.solution.motive = words(119);
-  story.solution.how = words(119);
-  story.solution.backstory = words(199);
-  story.solution.deductionChain = [words(24), words(25), words(25)];
+  story.solution.motive = words(54);
+  story.solution.how = words(54);
+  story.solution.backstory = words(84);
+  story.solution.deductionChain = [words(13), words(14), words(14)];
   const errors = auditStoryQuality(story, 4).errors;
-  for (const fragment of ['initialDescription', 'relationships', 'round2Info', 'secretsAndMotives', '45 parole', '65 parole', 'motive', 'how', 'backstory', '4 passaggi', '25 parole']) {
+  for (const fragment of ['initialDescription', 'relationships', 'round2Info', 'secretsAndMotives', '12 parole', '65 parole', 'motive', 'how', 'backstory', '4 passaggi', '14 parole']) {
     assert.ok(errors.some((error) => error.includes(fragment)), fragment);
   }
 });
@@ -139,11 +139,11 @@ test('rifiuta campi che superano i limiti massimi di impaginazione', () => {
 test('richiede esattamente un indizio per personaggio e round, con destinatario unico e testo sufficiente', () => {
   const story = makeStory(4);
   story.evidence[0].recipients = ['Personaggio 1', 'Personaggio 2'];
-  story.evidence[1].content = words(39);
+  story.evidence[1].content = words(21);
   story.evidence.push({ ...story.evidence[2], id: 'duplicato' });
   const errors = auditStoryQuality(story, 4).errors;
   assert.ok(errors.some((error) => error.includes('un destinatario')));
-  assert.ok(errors.some((error) => error.includes('40 parole')));
+  assert.ok(errors.some((error) => error.includes('22 parole')));
   assert.ok(errors.some((error) => error.includes('Personaggio 1') && error.includes('round 3')));
 });
 
@@ -189,4 +189,15 @@ test('preserva avvisi semantici e controlli di malformazione', () => {
   for (const fragment of ['nomi', 'round', 'destinatario', 'colpevol']) {
     assert.ok(errors.some((error) => error.includes(fragment)), fragment);
   }
+});
+test('a compact one-hour round retains all four sections and a playable objective', () => {
+  const story = makeStory(4);
+  story.characters[0].round1Info = `Fatti che conosci: ${words(13)}. Cosa puoi rivelare: ${words(12)}. Obiettivo concreto: chiedi a Personaggio 2 di confermare l'orario. Informazione nuova: ${words(16)}.`;
+  assert.equal(auditStoryQuality(story, 4).valid, true);
+});
+test('a concise decisive clue keeps the same threshold in the final audit', () => {
+  const story = makeStory(4);
+  const decisive = story.evidence.find(clue => clue.type === 'decisive');
+  decisive.solutionLink = 'Il registro conferma che il sospetto entrò prima del brindisi.';
+  assert.equal(auditStoryQuality(story, 4).valid, true);
 });

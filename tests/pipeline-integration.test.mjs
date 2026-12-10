@@ -18,11 +18,12 @@ function provider(count, { pauseCharacters = false, rejectVerification = false }
     let value;
     switch (phase) {
       case 'canonical_plan': value = canonical; break;
+      case 'canonical_clues': value = { clues: input.slots.map(slot => canonical.clues.find(clue => clue.id === slot.id)) }; break;
       case 'common_document': value = bible.commonDocument; break;
       case 'solution': value = bible.solution; break;
       case 'evidence_batch': value = { evidence: input.selected.map(selected => {
         const clue = bible.characterPlans.flatMap(c => c.cluePlan).find(clue => clue.id === selected.id);
-        return { ...clue, recipients: [canonical.cast.find(c => c.id === selected.recipientId).name] };
+        return { ...clue, type: selected.type, recipients: [canonical.cast.find(c => c.id === selected.recipientId).name] };
       }) }; break;
       case 'character_batch': value = { characters: input.selected.map(selected => ({
         ...makeCharacter(selected.name, canonical.cast.map(c => c.name)), isCulprit: selected.id === canonical.culpritId,
@@ -34,14 +35,14 @@ function provider(count, { pauseCharacters = false, rejectVerification = false }
   } };
 }
 
-test('real runtime and pipeline complete 5, 8 and 12 guests and retain measured API usage', async () => {
+test('real runtime and pipeline complete 4, 5 and 12 guests and retain measured API usage', async () => {
   const original = globalThis.fetch;
   try {
-    for (const count of [5, 8, 12]) {
+    for (const count of [4, 5, 12]) {
       const mock = provider(count);
       globalThis.fetch = mock.fetch;
       let checkpoint;
-      const story = await generateMurderMysteryStory(count, 'Villa Vittoriana', { onCheckpoint(value) { checkpoint = value; } });
+      const story = await generateMurderMysteryStory(count, 'Una villa vittoriana durante un concorso di pasticceria', { onCheckpoint(value) { checkpoint = value; } });
       assert.equal(story.characters.length, count);
       assert.equal(story.evidence.length, count * 3);
       assert.equal(checkpoint.status, 'complete');
@@ -51,29 +52,27 @@ test('real runtime and pipeline complete 5, 8 and 12 guests and retain measured 
       assert.ok(checkpoint.metrics.every(metric => metric.totalTokens === 300));
       assert.ok(mock.calls.some(call => call.endpoint === '/api/verify'));
       const calls = mock.calls.length;
-      await generateMurderMysteryStory(count, 'Villa Vittoriana', { checkpoint });
+      await generateMurderMysteryStory(count, 'Una villa vittoriana durante un concorso di pasticceria', { checkpoint });
       assert.equal(mock.calls.length, calls, 'completed restore must make no requests');
     }
   } finally { globalThis.fetch = original; }
 });
 
-test('a quota pause resumes pending cards without regenerating saved canonical or prose stages', async () => {
+test('a quota limit during prose still produces a complete playable story from the existing plan', async () => {
   const original = globalThis.fetch;
-  let checkpoint;
   try {
-    const first = provider(5, { pauseCharacters: true });
-    globalThis.fetch = first.fetch;
-    await assert.rejects(() => generateMurderMysteryStory(5, 'Villa', { onCheckpoint(value) { checkpoint = value; } }), /progressi|salvat|pausa/i);
-    assert.equal(checkpoint.status, 'paused');
-    assert.ok(Object.values(checkpoint.stages).some(stage => stage.validated));
-    checkpoint.retryAt = Date.now() - 1;
-    const resumed = provider(5);
-    globalThis.fetch = resumed.fetch;
-    const story = await generateMurderMysteryStory(5, 'Villa', { checkpoint });
+    const mock = provider(5, { pauseCharacters: true });
+    globalThis.fetch = mock.fetch;
+    let checkpoint;
+    const story = await generateMurderMysteryStory(5, 'Villa', { onCheckpoint(value) { checkpoint = value; } });
+    assert.equal(checkpoint.status, 'complete');
+    assert.equal(validateCheckpoint(checkpoint), true);
     assert.equal(story.characters.length, 5);
-    assert.equal(resumed.calls.filter(call => call.phase === 'canonical_plan').length, 0);
-    assert.equal(resumed.calls.filter(call => call.phase === 'common_document').length, 0);
-    assert.equal(resumed.calls.filter(call => call.phase === 'solution').length, 0);
+    assert.equal(story.evidence.length, 15);
+    assert.match(story.characters[0].round1Info, /Fatto 1/u);
+    assert.match(story.verificationWarning, /versione essenziale/i);
+    assert.equal(mock.calls.filter(call => call.phase === 'character_batch').length, 1);
+    assert.equal(mock.calls.filter(call => call.phase === 'evidence_batch').length, 0);
   } finally { globalThis.fetch = original; }
 });
 

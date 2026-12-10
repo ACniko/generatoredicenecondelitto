@@ -3,11 +3,11 @@ import Groq from 'groq-sdk';
 export const config = { maxDuration: 300 };
 
 const phasePolicies = {
-  canonical_plan: [32768], common_document: [8192], solution: [8192],
-  evidence_batch: [4096, 4], character_batch: [16384, 2], field_repair: [8192, 4],
+  canonical_plan: [8192], canonical_clues: [2048, 4], common_document: [2304], solution: [1792],
+  evidence_batch: [1536, 4], character_batch: [3072, 2], field_repair: [2304, 4],
   story_verification: [8192], themes: [4096],
 };
-const prosePhases = new Set(['common_document', 'solution', 'evidence_batch', 'character_batch', 'field_repair']);
+const fastPhases = new Set(['themes', 'canonical_clues', 'common_document', 'evidence_batch', 'character_batch']);
 
 function requestMetadata(result, phase, status, startedAt) {
   const usage = result?.usage;
@@ -76,36 +76,59 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(400).json({ error: 'Fase di generazione non valida.' });
   }
   const phase = explicitPhase ? body.phase : 'legacy';
-  const requiredModel = phase === 'themes' ? allowedModels[0] : allowedModels[1];
-  if (explicitPhase && body.model !== undefined && body.model !== requiredModel) {
+  const requiredModel = fastPhases.has(phase) ? allowedModels[0] : allowedModels[1];
+  if (explicitPhase && body.model !== undefined && body.model !== requiredModel &&
+      !(fastPhases.has(phase) && phase !== 'themes' && body.model === allowedModels[1])) {
     return res.status(400).json({ error: 'Modello non valido per questa fase.' });
   }
   const model = explicitPhase ? requiredModel : allowedModels.includes(body.model) ? body.model : requiredModel;
   const policy = phasePolicies[phase];
-  const reasoningEffort = model === allowedModels[0] ? 'low'
-    : process.env.AI_PROSE_REASONING_EFFORT === 'low' && prosePhases.has(phase) ? 'low' : 'medium';
+  const reasoningEffort = phase === 'legacy' && model === allowedModels[1] ? 'medium' : 'low';
   const maxCompletionTokens = model === allowedModels[1] && process.env.AI_PHASE_BUDGETS === 'legacy'
     ? 65536 : policy?.[0] ?? (model === allowedModels[0] ? 4096 : 65536);
   if (policy?.[1] && body.batchSize !== undefined && (!Number.isInteger(body.batchSize) || body.batchSize < 1 || body.batchSize > policy[1])) {
     return res.status(400).json({ error: 'Dimensione del gruppo non valida per questa fase.' });
   }
   let result;
+  let responseModel = model;
+  let responseTokenBudget = maxCompletionTokens;
   const respond = (status, payload) => {
-    const metadata = { ...requestMetadata(result, phase, status, startedAt), model, maxCompletionTokens, reasoningEffort };
+    const metadata = { ...requestMetadata(result, phase, status, startedAt), model: responseModel, maxCompletionTokens: responseTokenBudget, reasoningEffort };
     console.info('AI request', metadata);
     return res.status(status).json({ ...payload, metadata });
   };
   try {
     const GroqClient = dependencies.GroqClient ?? Groq;
     const client = new GroqClient({ apiKey: process.env.GROQ_API_KEY, timeout: 240_000, maxRetries: 0 });
-    result = await client.chat.completions.create({
+    const request = {
       model,
       messages: [{ role: 'system', content: 'Rispondi esclusivamente con un oggetto JSON valido che soddisfi lo schema richiesto. Includi tutti i campi previsti e non aggiungere proprietà.' }, { role: 'user', content: prompt }],
       response_format: body.response_format?.type === 'json_schema' ? body.response_format : { type: 'json_object' },
       temperature: typeof body.temperature === 'number' ? Math.min(2, Math.max(0, body.temperature)) : 0.7,
       reasoning_effort: reasoningEffort,
       max_completion_tokens: maxCompletionTokens,
-    });
+    };
+    try {
+      result = await client.chat.completions.create(request);
+    } catch (primaryError) {
+      if (process.env.VERCEL_ENV !== 'preview' || !explicitPhase || !isTokenRateLimitError(primaryError)) throw primaryError;
+      const fallbackModel = 'qwen/qwen3.8-27b';
+      const fallbackBudget = Math.min(maxCompletionTokens, 16384);
+      console.info('AI fallback', { phase, previousModel: model, model: fallbackModel, status: 429 });
+      try {
+        result = await client.chat.completions.create({ ...request, model: fallbackModel, max_completion_tokens: fallbackBudget });
+        responseModel = fallbackModel;
+        responseTokenBudget = fallbackBudget;
+      } catch (fallbackError) {
+        if (isTokenRateLimitError(fallbackError) && getRetryAfterSeconds(fallbackError) < getRetryAfterSeconds(primaryError)) {
+          responseModel = fallbackModel;
+          responseTokenBudget = fallbackBudget;
+          throw fallbackError;
+        }
+        // Keep the original cooldown if the alternative is unavailable or also rate limited.
+        throw primaryError;
+      }
+    }
     const content = result.choices[0]?.message?.content?.trim();
     if (!content || result.choices[0]?.finish_reason === 'length') return respond(502, { error: 'Risposta AI incompleta. Riprova.' });
     JSON.parse(content);

@@ -62,7 +62,7 @@ function makeStory(count) {
 
 const pagesFrom = (markup) => [...markup.matchAll(/<section class="pdf-page"[^>]*>([\s\S]*?)<\/section>/g)].map((match) => match[1]);
 
-for (const count of [4, 8, 12]) {
+for (const count of [4, 5, 8, 12]) {
   test(`${count} guests retain six character pages and bounded common and clue pages`, () => {
     const story = makeStory(count);
     const pages = pagesFrom(renderToStaticMarkup(React.createElement(StoryDisplay, { story, onReset() {} })));

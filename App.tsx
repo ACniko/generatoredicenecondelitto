@@ -21,7 +21,7 @@ const heroShowcase = [
   {
     icon: <BeakerIcon className="w-6 h-6 text-amber-300" aria-hidden="true" />,
     title: 'Temi rapidi, storie complete',
-    description: "Scegli un tema e crea una storia originale pensata per una partita di 2–3 ore."
+    description: "Scegli un tema e crea una storia originale pensata per una partita di circa un’ora."
   },
   {
     icon: <MapIcon className="w-6 h-6 text-amber-300" aria-hidden="true" />,
@@ -236,11 +236,11 @@ const App: React.FC = () => {
                   <p className="text-xs font-semibold uppercase tracking-[0.35em] text-amber-200">Generatore rapido</p>
                   <h2 className="text-2xl font-semibold text-white md:text-3xl">Crea la tua storia subito</h2>
                   <p className="mt-2 text-sm text-slate-300">
-                    Scegli un tema e il numero di partecipanti. L’AI prepara un caso completo con indizi e materiali da distribuire in tre round.
+                    Scegli un tema e il numero di partecipanti. Il generatore prepara un caso con tre prove da incrociare e materiali da distribuire in tre round.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-amber-200">
-                  <HourGlassIcon className="w-4 h-4" aria-hidden="true" /> partita consigliata: 2–3 ore
+                  <HourGlassIcon className="w-4 h-4" aria-hidden="true" /> partita consigliata: circa un’ora
                 </div>
               </div>
 

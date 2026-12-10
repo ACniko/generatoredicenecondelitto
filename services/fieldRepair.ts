@@ -2,6 +2,7 @@ import type { GenerationPhase, GenerationRuntime } from './generationTypes';
 
 export type Path = Array<string | number>;
 export type Schema = Record<string, any>;
+export class StageRepairExhaustedError extends Error {}
 export interface ValidationIssue { path: Path; code: string; message: string; schema: Schema }
 export const stringSchema: Schema = { type: 'string' };
 export const objectSchema = (properties: Record<string, Schema>): Schema => ({ type: 'object', properties, required: Object.keys(properties) });
@@ -66,9 +67,17 @@ export async function validatedStage<T>(runtime: GenerationRuntime, key: string,
       return issue.code === 'structure' && pending?.code.startsWith('missing_') ? pending : issue;
     });
     if (!issues.length) { runtime.saveStage(key, draft, true); return draft; }
-    const batch: ValidationIssue[] = [];
+    const byPath = new Map<string, ValidationIssue>();
     for (const issue of issues) {
+      const key = keyOf(issue);
+      const existing = byPath.get(key);
+      byPath.set(key, existing ? { ...existing, message: existing.message + ' ' + issue.message } : issue);
+    }
+    const batch: ValidationIssue[] = [];
+    for (const issue of byPath.values()) {
       if (batch.length === 4) break;
+      // Long prose corrections compete for the same completion budget.
+      if (issue.code === 'word_count' && batch.some(other => other.code === 'word_count')) continue;
       // Appends to one array are sequential: accepting index n+1 while n is
       // rejected would persist a sparse slot (serialized as null). Defer the
       // next missing unit until the previous append has been accepted.
@@ -77,7 +86,7 @@ export async function validatedStage<T>(runtime: GenerationRuntime, key: string,
     }
     for (const issue of batch) {
       const target = keyOf(issue), attempt = (attempts.get(target) ?? 0) + 1;
-      if (attempt > 3) throw new Error(`Generazione in pausa: ${key} ${target}: ${issue.message} Il lavoro è conservato; riprendi per correggere solo questo campo.`);
+      if (attempt > 3) throw new StageRepairExhaustedError(`Generazione in pausa: ${key} ${target}: ${issue.message} Il lavoro è conservato; riprendi per correggere solo questo campo.`);
       attempts.set(target, attempt);
       pendingTargets.set(target, issue);
     }
@@ -85,7 +94,7 @@ export async function validatedStage<T>(runtime: GenerationRuntime, key: string,
     const targets = batch.map((issue, i) => ({ key: batch.length === 1 ? 'value' : `value${i}`, path: issue.path, code: issue.code, message: issue.message, current: at(draft, issue.path) ?? null }));
     const input = batch.length === 1 ? { stage: key, ...targets[0] } : { stage: key, targets };
     const repair = await runtime.requestJson<Record<string, any>>(
-      `Correggi esclusivamente i campi indicati, indipendentemente. Conserva tutti i fatti canonici; non introdurre nuove prove. Restituisci ogni valore nella chiave assegnata conforme allo schema. Rispetta i messaggi dei controlli.\nCONTESTO:\n${JSON.stringify(phase === 'canonical_plan' ? { input: context, canonicalDraft: draft } : context)}\nINPUT:\n${JSON.stringify(input)}`,
+      `Correggi esclusivamente i campi indicati, indipendentemente. Conserva tutti i fatti canonici; non introdurre nuove prove. Restituisci ogni valore nella chiave assegnata conforme allo schema. Rispetta separatamente il conteggio parole di ciascun campo. Se devi allungare un testo, conserva il testo valido e aggiungi dettagli dai fatti già forniti; restituisci il campo completo, non solo il nuovo paragrafo.\nCONTESTO:\n${JSON.stringify(phase === 'canonical_plan' ? { input: context, canonicalDraft: draft } : context)}\nINPUT:\n${JSON.stringify(input)}`,
       'field_repair', objectSchema(Object.fromEntries(batch.map((issue, i) => [targets[i].key, issue.schema]))), 0.25);
     runtime.saveStage(`repair:${key}:${batch.map(keyOf).join(';')}`, repair, false);
     for (let i = 0; i < batch.length; i++) {
@@ -98,7 +107,11 @@ export async function validatedStage<T>(runtime: GenerationRuntime, key: string,
       const remaining = validate(candidate);
       // A patch changes only its subtree. Newly visible sibling errors are
       // independent and never justify discarding an accepted replacement.
-      if (remaining.some(next => overlaps(next.path, issue.path))) continue;
+      if (remaining.some(next => {
+        if (!overlaps(next.path, issue.path)) return false;
+        // A recovered item can be kept and repaired field by field.
+        return !issue.code.startsWith('missing_') || next.path.length <= issue.path.length;
+      })) continue;
       draft = candidate;
       pendingTargets.delete(keyOf(issue));
       onPatch?.(issue.path, draft);
