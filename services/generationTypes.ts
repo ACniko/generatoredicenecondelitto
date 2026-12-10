@@ -19,6 +19,9 @@ export interface RequestMetric {
   maxCompletionTokens?: number;
   reasoningEffort?: string;
   serverElapsedMs?: number;
+  scope?: string;
+  outcome?: string;
+  retryAfterSeconds?: number;
 }
 
 export interface StageCheckpoint<T = unknown> {
@@ -55,6 +58,8 @@ export interface GenerationOptions {
   onCheckpoint?: (checkpoint: GenerationCheckpoint) => void;
   onProgress?: (progress: GenerationProgress) => void;
   signal?: AbortSignal;
+  seed?: number;
+  recentFingerprints?: string[];
 }
 
 export interface GenerationRuntime {
@@ -62,6 +67,7 @@ export interface GenerationRuntime {
   getStage<T>(key: string): StageCheckpoint<T> | undefined;
   saveStage<T>(key: string, value: T, validated: boolean): void;
   invalidateStages(keys: string[]): void;
+  recordMetric(metric: RequestMetric): void;
   requestJson<T>(prompt: string, phase: GenerationPhase, schema: Record<string, any>, temperature?: number, endpoint?: string): Promise<T>;
   progress(stage: string, message: string, completedCharacters?: number): void;
   assertActive(): void;

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { makeTextPdf } from '../services/pdfExport.ts';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const componentPath = path.join(projectRoot, 'components', 'StoryDisplay.tsx');
@@ -61,6 +62,86 @@ function makeStory(count) {
 }
 
 const pagesFrom = (markup) => [...markup.matchAll(/<section class="pdf-page"[^>]*>([\s\S]*?)<\/section>/g)].map((match) => match[1]);
+
+const pdfPagesFrom = (pdf) => pdf.internal.pages.slice(1).map((page) => page.join('\n'));
+
+test('consecutive headings stay with the first lines of their content', async () => {
+  const pdf = await makeTextPdf([
+    { type: 'text', text: Array.from({ length: 42 }, (_, index) => `Linea ${index}`).join('\n') },
+    { type: 'heading', text: 'Ricostruzione verificata' },
+    { type: 'heading', text: 'Retroscena completo' },
+    { type: 'text', text: 'Il primo fatto\nIl secondo fatto.' },
+  ]);
+  const page = pdfPagesFrom(pdf).find((text) => text.includes('Ricostruzione verificata'));
+  assert.match(page, /Retroscena completo/);
+  assert.match(page, /Il primo fatto/);
+});
+
+test('a long paragraph does not leave a single stranded line on its final page', async () => {
+  const lines = Array.from({ length: 50 }, (_, index) => `Passaggio ${index + 1}`);
+  const pdf = await makeTextPdf([{ type: 'text', text: lines.join('\n') }]);
+  const finalPage = pdfPagesFrom(pdf).at(-1);
+  for (const line of lines.slice(-3)) assert.ok(finalPage.includes(`(${line})`));
+});
+
+test('a short clue card stays intact on the same page as its heading', async () => {
+  const contents = Array.from({ length: 10 }, (_, index) => `Fatto verificabile ${index + 1}`);
+  const pdf = await makeTextPdf([
+    { type: 'text', text: Array.from({ length: 40 }, (_, index) => `Linea ${index}`).join('\n') },
+    { type: 'heading', text: 'Registro della biblioteca' },
+    { type: 'text', text: contents.join('\n'), keepTogether: true },
+  ]);
+  const page = pdfPagesFrom(pdf).find(text => text.includes('Registro della biblioteca'));
+  for (const line of contents) assert.ok(page?.includes(`(${line})`));
+});
+
+test('the full player export starts each round on a fresh page', async () => {
+  const titles = ['Scheda iniziale', 'Round 1', 'Round 2', 'Round 3'];
+  const pdf = await makeTextPdf(titles.flatMap((text, index) => [
+    { type: 'title', text, breakBefore: index > 0 },
+    { type: 'text', text: `I fatti della scheda ${index + 1}` },
+  ]), { compact: true });
+  const pages = pdfPagesFrom(pdf);
+  assert.equal(pages.length, 4);
+  titles.forEach((title, index) => assert.equal(pages.findIndex(page => page.includes(`(${title})`)), index));
+});
+
+test('organizer recovery identifies assigned evidence without exposing instructions to players', () => {
+  const story = makeStory(4);
+  const decisiveClue = story.evidence.find(({ round, recipients }) => round === 2 && recipients[0] === 'Ospite 2');
+  decisiveClue.type = 'decisive';
+  const motiveClue = story.evidence.find(({ round, recipients }) => round === 3 && recipients[0] === 'Ospite 3');
+  story.casePlan = { motiveClueId: motiveClue.id };
+
+  const markup = renderToStaticMarkup(React.createElement(StoryDisplay, { story, onReset() {} }));
+  const pages = pagesFrom(markup);
+  const recovery = pages.find((page) => page.includes('Recupero degli indizi'));
+  assert.ok(recovery);
+  assert.match(recovery, /SPOILER/);
+  assert.match(recovery, /si blocca/);
+  assert.match(recovery, /fine del round/);
+  for (const clue of [decisiveClue, motiveClue]) {
+    assert.ok(recovery.includes(clue.title));
+    assert.ok(recovery.includes(clue.recipients[0]));
+    assert.ok(recovery.includes(clue.content));
+  }
+  assert.equal(pages.filter((page) => page.includes('Recupero degli indizi')).length, 1);
+  const publicPages = pages.slice(0, pages.findIndex((page) => page.includes('Guida dell’organizzatore')));
+  assert.ok(publicPages.length > 0);
+  assert.ok(publicPages.every((page) => !page.includes(decisiveClue.content) && !page.includes('SPOILER')));
+  const unrelatedRound = pages.find((page) => page.includes('Ospite 1 — Round 2'));
+  assert.ok(unrelatedRound && !unrelatedRound.includes(decisiveClue.content));
+});
+
+test('older saved stories without structured clues still offer all character round materials', () => {
+  const story = makeStory(4);
+  delete story.evidence;
+  delete story.solution.deductionChain;
+  delete story.characters[0].opinionsOnOthers;
+  const pages = pagesFrom(renderToStaticMarkup(React.createElement(StoryDisplay, { story, onReset() {} })));
+  assert.ok(pages.some((page) => page.includes('Questa storia non include ancora indizi strutturati.')));
+  for (const round of [1, 2, 3]) assert.ok(pages.some((page) => page.includes(`Ospite 1 — Round ${round}`)));
+});
 
 for (const count of [4, 5, 8, 12]) {
   test(`${count} guests retain six character pages and bounded common and clue pages`, () => {

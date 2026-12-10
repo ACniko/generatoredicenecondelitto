@@ -8,6 +8,8 @@ const phasePolicies = {
   story_verification: [8192], themes: [4096], narrative_enrichment: [4096],
 };
 const fastPhases = new Set(['themes', 'narrative_enrichment', 'canonical_clues', 'common_document', 'evidence_batch', 'character_batch']);
+const narrativeBudgets = { opening: 1080, cards: [405, 600, 790], repair: 200 };
+const usageFields = ['promptTokens', 'completionTokens', 'totalTokens', 'cachedTokens', 'reasoningTokens'];
 
 function requestMetadata(result, phase, status, startedAt) {
   const usage = result?.usage;
@@ -84,22 +86,38 @@ export default async function handler(req, res, dependencies = {}) {
   const model = explicitPhase ? requiredModel : allowedModels.includes(body.model) ? body.model : requiredModel;
   const policy = phasePolicies[phase];
   const reasoningEffort = phase === 'legacy' && model === allowedModels[1] ? 'medium' : 'low';
-  const maxCompletionTokens = model === allowedModels[1] && process.env.AI_PHASE_BUDGETS === 'legacy'
+  const narrativeScope = body.narrativeScope;
+  const scopedNarrative = phase === 'narrative_enrichment' && narrativeScope !== undefined;
+  if (narrativeScope !== undefined && (!scopedNarrative || typeof narrativeScope !== 'string' || !Object.hasOwn(narrativeBudgets, narrativeScope) ||
+      !Number.isInteger(body.batchSize) || body.batchSize < 1 || body.batchSize > (narrativeScope === 'repair' ? 1 : 3) ||
+      !Number.isInteger(body.maxCompletionTokens) || body.maxCompletionTokens < 64 ||
+      !Number.isInteger(body.timeoutMs) || body.timeoutMs < 1 || prompt.length > 7000)) {
+    return res.status(400).json({ error: 'Limiti della scrittura narrativa non validi.' });
+  }
+  const phaseTokenBudget = model === allowedModels[1] && process.env.AI_PHASE_BUDGETS === 'legacy'
     ? 65536 : policy?.[0] ?? (model === allowedModels[0] ? 4096 : 65536);
+  const narrativeTokenBudget = narrativeScope === 'cards' ? narrativeBudgets.cards[body.batchSize - 1] : narrativeBudgets[narrativeScope];
+  const maxCompletionTokens = scopedNarrative ? Math.min(body.maxCompletionTokens, narrativeTokenBudget) : phaseTokenBudget;
+  const timeoutMs = scopedNarrative ? Math.min(body.timeoutMs, 6000) : 240_000;
   if (policy?.[1] && body.batchSize !== undefined && (!Number.isInteger(body.batchSize) || body.batchSize < 1 || body.batchSize > policy[1])) {
     return res.status(400).json({ error: 'Dimensione del gruppo non valida per questa fase.' });
   }
   let result;
   let responseModel = model;
   let responseTokenBudget = maxCompletionTokens;
+  const attempts = [];
   const respond = (status, payload) => {
-    const metadata = { ...requestMetadata(result, phase, status, startedAt), model: responseModel, maxCompletionTokens: responseTokenBudget, reasoningEffort };
+    const metadata = { ...requestMetadata(result, phase, status, startedAt), model: responseModel, maxCompletionTokens: responseTokenBudget, reasoningEffort, attempts };
+    for (const name of usageFields) {
+      const known = attempts.flatMap(attempt => typeof attempt[name] === 'number' ? [attempt[name]] : []);
+      if (known.length) metadata[name] = known.reduce((sum, value) => sum + value, 0);
+    }
     console.info('AI request', metadata);
     return res.status(status).json({ ...payload, metadata });
   };
   try {
     const GroqClient = dependencies.GroqClient ?? Groq;
-    const client = new GroqClient({ apiKey: process.env.GROQ_API_KEY, timeout: 240_000, maxRetries: 0 });
+    const client = new GroqClient({ apiKey: process.env.GROQ_API_KEY, timeout: timeoutMs, maxRetries: 0 });
     const request = {
       model,
       messages: [{ role: 'system', content: 'Rispondi esclusivamente con un oggetto JSON valido che soddisfi lo schema richiesto. Includi tutti i campi previsti e non aggiungere proprietà.' }, { role: 'user', content: prompt }],
@@ -108,9 +126,32 @@ export default async function handler(req, res, dependencies = {}) {
       reasoning_effort: reasoningEffort,
       max_completion_tokens: maxCompletionTokens,
     };
+    const complete = async (providerRequest) => {
+      const attemptStart = performance.now();
+      const details = { model: providerRequest.model, maxCompletionTokens: providerRequest.max_completion_tokens };
+      try {
+        const completion = await client.chat.completions.create(providerRequest);
+        const text = completion?.choices?.[0]?.message?.content?.trim();
+        const finishReason = completion?.choices?.[0]?.finish_reason;
+        let validJson = false;
+        if (text && finishReason !== 'length') {
+          try { JSON.parse(text); validJson = true; } catch { /* Invalid output still has usage. */ }
+        }
+        attempts.push({ ...requestMetadata(completion, phase, validJson ? 200 : 502, attemptStart), ...details });
+        return { completion, text, validJson };
+      } catch (error) {
+        attempts.push({
+          ...requestMetadata(error?.response?.data ?? error?.error ?? error, phase, isTokenRateLimitError(error) ? 429 : error?.status ?? 502, attemptStart),
+          ...details,
+        });
+        throw error;
+      }
+    };
+    let response;
     try {
-      result = await client.chat.completions.create(request);
+      response = await complete(request);
     } catch (primaryError) {
+      if (scopedNarrative) throw primaryError;
       const isNarrative = phase === 'narrative_enrichment';
       const previewFallback = explicitPhase && process.env.VERCEL_ENV === 'preview';
       const rateLimited = isTokenRateLimitError(primaryError);
@@ -121,7 +162,7 @@ export default async function handler(req, res, dependencies = {}) {
       const fallbackBudget = Math.min(maxCompletionTokens, 16384);
       console.info('AI fallback', { phase, previousModel: model, model: fallbackModel, status: rateLimited ? 429 : providerStatus ?? 502 });
       try {
-        result = await client.chat.completions.create({ ...request, model: fallbackModel, max_completion_tokens: fallbackBudget });
+        response = await complete({ ...request, model: fallbackModel, max_completion_tokens: fallbackBudget });
         responseModel = fallbackModel;
         responseTokenBudget = fallbackBudget;
       } catch (fallbackError) {
@@ -134,10 +175,9 @@ export default async function handler(req, res, dependencies = {}) {
         throw primaryError;
       }
     }
-    const content = result.choices[0]?.message?.content?.trim();
-    if (!content || result.choices[0]?.finish_reason === 'length') return respond(502, { error: 'Risposta AI incompleta. Riprova.' });
-    JSON.parse(content);
-    return respond(200, { content });
+    result = response.completion;
+    if (!response.validJson) return respond(502, { error: 'Risposta AI incompleta. Riprova.', ...(scopedNarrative ? { retryable: true } : {}) });
+    return respond(200, { content: response.text });
   } catch (error) {
     result ??= error?.response?.data ?? error?.error ?? error;
     const rateLimited = isTokenRateLimitError(error);

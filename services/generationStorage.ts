@@ -1,4 +1,5 @@
 import { verifyProof } from './verifiedMystery';
+import { auditVerifiedCase } from './caseQuality';
 import { auditStoryQuality } from './storyQuality';
 import { validateCanonical } from './canonicalPlan';
 import { PIPELINE_VERSION } from './generationTypes.ts';
@@ -15,6 +16,7 @@ export function validateCheckpoint(v: unknown): v is GenerationCheckpoint {
   if (v.status === 'complete' && (!object(v.finalStory) || typeof v.finalStory.title !== 'string' || !object(v.finalStory.commonDocument) || !object(v.finalStory.solution) || !Array.isArray(v.finalStory.characters) || v.finalStory.characters.length !== v.input.playerCount || !Array.isArray(v.finalStory.evidence))) return false;
   if (v.status === 'complete') {
     try {
+      if (v.finalStory.casePlan) return auditVerifiedCase(v.finalStory as any, v.input.playerCount).valid;
       if (v.finalStory.proof) return verifyProof(v.finalStory as any).valid;
       if (!auditStoryQuality(v.finalStory, v.input.playerCount).valid) return false;
       const canonical = v.stages.canonical_plan?.value;

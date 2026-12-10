@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import type { StoryData, Character } from '../types';
+import type { StoryData, Character, EvidenceClue } from '../types';
 import { BookOpenIcon, KeyIcon, ArrowUturnLeftIcon, MapIcon } from './icons';
 
 import { documentBlocks, makeTextPdf } from '../services/pdfExport';
@@ -8,22 +8,6 @@ interface StoryDisplayProps {
   story: StoryData;
   onReset: () => void;
 }
-
-interface EvidenceClue {
-  id: string;
-  title: string;
-  round: number | string;
-  recipients: string[];
-  type: 'decisive' | 'corroborating' | 'red-herring';
-  content: string;
-  solutionLink: string;
-  organizerNote: string;
-}
-
-type StoryWithOptionalEvidence = StoryData & {
-  evidence?: EvidenceClue[];
-  solution: StoryData['solution'] & { deductionChain?: string[] };
-};
 
 const A4_CSS_WIDTH = 794;
 const A4_CSS_HEIGHT = 1123;
@@ -43,16 +27,16 @@ const Page: React.FC<{ children: React.ReactNode; compact?: boolean; round?: num
   <section className="pdf-page" data-round={round} style={compact ? { ...pdfPageStyle, padding: '48px 54px 70px', fontSize: '14px', lineHeight: 1.4 } : pdfPageStyle}>{children}</section>
 );
 
-const PageTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <h1 style={{ fontSize: 30, lineHeight: 1.2, textAlign: 'center', margin: '0 0 26px' }}>{children}</h1>
+const PageTitle: React.FC<{ children: React.ReactNode; continued?: boolean }> = ({ children, continued }) => (
+  <h1 data-pdf-skip={continued ? '' : undefined} style={{ fontSize: 30, lineHeight: 1.2, textAlign: 'center', margin: '0 0 26px' }}>{children}</h1>
 );
 
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <h2 style={{ fontSize: 20, borderBottom: '2px solid #9ca3af', paddingBottom: 6, margin: '18px 0 10px' }}>{children}</h2>
 );
 
-const Text: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
-  <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 14px' }}>{children || 'Informazione non disponibile'}</p>
+const Text: React.FC<{ children?: React.ReactNode; keepTogether?: boolean }> = ({ children, keepTogether }) => (
+  <p data-pdf-keep-together={keepTogether ? '' : undefined} style={{ whiteSpace: 'pre-wrap', margin: '0 0 14px' }}>{children || 'Informazione non disponibile'}</p>
 );
 
 const groupsOf = <T,>(items: T[], size: number): T[][] => {
@@ -66,7 +50,7 @@ const overviewParagraphs = (overview: string): string[] =>
   overview.split(/\r?\n\s*\r?\n|\r?\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
 
 const getEvidence = (story: StoryData): EvidenceClue[] =>
-  ((story as StoryWithOptionalEvidence).evidence || []).filter((clue) => clue && Array.isArray(clue.recipients));
+  (story.evidence ?? []).filter((clue) => clue && Array.isArray(clue.recipients));
 
 const roundLabel = (round: number | string) => {
   const match = String(round).match(/[1-3]/);
@@ -80,6 +64,11 @@ const clueTypeLabel = (type: EvidenceClue['type']) => ({
 }[type] || 'Indizio');
 
 const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
+  const commonDocRef = useRef<HTMLDivElement>(null);
+  const rulesRef = useRef<HTMLDivElement>(null);
+  const solutionRef = useRef<HTMLDivElement>(null);
+  const characterRefs = useRef<(HTMLDivElement | null)[]>([]);
+
   if (!story || !story.commonDocument || !story.characters || !story.solution) {
     return (
       <div className="text-center p-6 bg-red-800/50 rounded-lg">
@@ -89,11 +78,6 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
       </div>
     );
   }
-
-  const commonDocRef = useRef<HTMLDivElement>(null);
-  const rulesRef = useRef<HTMLDivElement>(null);
-  const solutionRef = useRef<HTMLDivElement>(null);
-  const characterRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const handleDownload = async (type: 'rules' | 'solution' | 'character' | 'common', index?: number, selection?: number | 'all') => {
     let element: HTMLElement | null = null;
@@ -117,7 +101,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
     try {
       const blocks = documentBlocks(element, selection);
       if (!blocks.length) throw new Error('Documento vuoto.');
-      const pdf = await makeTextPdf(blocks);
+      const pdf = await makeTextPdf(blocks, { organizer: type === 'rules' || type === 'solution', compact: type === 'character' });
       pdf.save(filename);
     } catch (error) {
       console.error('PDF generation failed', error);
@@ -144,7 +128,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
             <h3 className="mb-4 text-xl font-semibold text-amber-300">Per l’organizzatore</h3>
             <div className="grid gap-2">
               <button type="button" onClick={() => handleDownload('rules')} className="flex w-full items-center gap-3 rounded-lg bg-blue-700 px-4 py-3 text-left font-semibold leading-snug text-white hover:bg-blue-600">
-                <BookOpenIcon className="h-5 w-5 shrink-0" /> Scarica regole e guida del gioco
+                <BookOpenIcon className="h-5 w-5 shrink-0" /> Scarica guida riservata dell’organizzatore (SPOILER)
               </button>
               <button type="button" onClick={() => handleDownload('solution')} className="flex w-full items-center gap-3 rounded-lg bg-red-800 px-4 py-3 text-left font-semibold leading-snug text-white hover:bg-red-700">
                 <KeyIcon className="h-5 w-5 shrink-0" /> Scarica soluzione e indizi (SPOILER)
@@ -166,7 +150,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
                     <section><h5 className="mb-1 font-semibold text-amber-200">Descrizione pubblica</h5><p className="whitespace-pre-line">{char.initialDescription}</p></section>
                     <section><h5 className="mb-1 font-semibold text-amber-200">Il tuo punto di vista</h5><p className="whitespace-pre-line">{char.relationships}</p></section>
                     <section><h5 className="mb-2 font-semibold text-amber-200">Cosa pensi degli altri</h5>
-                      <ul className="list-disc space-y-2 pl-5">{char.opinionsOnOthers.map(op => <li key={op.characterName}><strong>{op.characterName}: </strong>{op.opinion}</li>)}</ul>
+                      <ul className="list-disc space-y-2 pl-5">{char.opinionsOnOthers?.map(op => <li key={op.characterName}><strong>{op.characterName}: </strong>{op.opinion}</li>)}</ul>
                     </section>
                     <section><h5 className="mb-1 font-semibold text-amber-200">Segreti e motivazioni</h5><p className="whitespace-pre-line">{char.secretsAndMotives}</p></section>
                   </div>
@@ -188,9 +172,9 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
         </button>
       </div>
 
-      <div aria-hidden="true" className="absolute -left-[9999px] top-0 text-gray-900" style={{ width: A4_CSS_WIDTH }}>
+      <div hidden aria-hidden="true">
         <div ref={commonDocRef}><CommonPdfContent story={story} /></div>
-        <div ref={rulesRef}><RulesPdfContent /></div>
+        <div ref={rulesRef}><RulesPdfContent story={story} /></div>
         <div ref={solutionRef}><SolutionPdfContent story={story} /></div>
         {story.characters.map((char, index) => (
           <div key={`${char.name}-${index}`} ref={(el) => { characterRefs.current[index] = el; }}>
@@ -216,17 +200,21 @@ const CommonPdfContent: React.FC<{ story: StoryData }> = ({ story }) => {
       <Text>{story.commonDocument.crimeSceneMapDescription}</Text>
     </Page>
     {overviewGroups.map((group, index) => <Page key={index}>
-      <PageTitle>Personaggi e relazioni note{overviewGroups.length > 1 ? ` — ${index + 1}` : ''}</PageTitle>
+      <PageTitle continued={index > 0}>Personaggi e relazioni note</PageTitle>
       {group.map((paragraph, paragraphIndex) => <Text key={paragraphIndex}>{paragraph}</Text>)}
       {index === overviewGroups.length - 1 && <p style={{ marginTop: 36, color: '#4b5563', fontStyle: 'italic' }}>Questo documento contiene solo informazioni pubbliche. Le schede individuali e gli indizi riservati vanno consegnati separatamente.</p>}
     </Page>)}
   </>;
 };
 
-const RulesPdfContent: React.FC = () => (
-  <>
+const RulesPdfContent: React.FC<{ story: StoryData }> = ({ story }) => {
+  const motiveClueId = story.casePlan?.motiveClueId;
+  const recoveryClues = getEvidence(story)
+    .filter(clue => clue.type === 'decisive' || clue.id === motiveClueId)
+    .sort((a, b) => roundLabel(a.round).localeCompare(roundLabel(b.round), 'it'));
+  return <>
     <Page>
-      <PageTitle>Guida dell’organizzatore</PageTitle>
+      <PageTitle>Guida dell’organizzatore (SPOILER)</PageTitle>
       <SectionTitle>Obiettivo e preparazione</SectionTitle>
       <Text>L’obiettivo è ricostruire il delitto attraverso domande, interpretazione dei personaggi e confronto degli indizi. La partita dura circa 60 minuti. Aggiungi a parte il tempo per cena e pause.</Text>
       <ol style={{ paddingLeft: 24 }}>
@@ -266,21 +254,28 @@ const RulesPdfContent: React.FC = () => (
       <Text>Dopo la soluzione, chiedi quali indizi sono stati decisivi, quali sospetti erano plausibili e quali informazioni sono state comunicate troppo tardi o troppo presto. Il confronto aiuta a chiudere la storia e a migliorare le partite successive.</Text>
       <p style={{ marginTop: 38, borderTop: '1px solid #d1d5db', paddingTop: 14, color: '#4b5563' }}>Durata prevista: circa 60 minuti di gioco, esclusi pasto ed eventuali pause.</p>
     </Page>
-  </>
-);
+    {recoveryClues.length > 0 && <Page compact>
+      <PageTitle>Recupero degli indizi (SPOILER)</PageTitle>
+      <Text>Se il gruppo si blocca dopo la distribuzione, o se l’indizio non è ancora emerso alla fine del round indicato, invita il destinatario a leggere la prova ad alta voce. Se il destinatario è assente o la prova resta privata, leggi al tavolo il testo riportato qui. Usa soltanto gli indizi dei round già annunciati.</Text>
+      {recoveryClues.map(clue => <div key={clue.id}>
+        <h3>{clue.title || 'Indizio'} · {roundLabel(clue.round)} · {clue.recipients.join(', ')}</h3>
+        <Text keepTogether>{clue.content}</Text>
+      </div>)}
+    </Page>}
+  </>;
+};
 
 const SolutionPdfContent: React.FC<{ story: StoryData }> = ({ story }) => {
-  const extendedStory = story as StoryWithOptionalEvidence;
   const evidence = getEvidence(story);
   const clueGroups = groupsOf(evidence, 2);
-  const deductionChain = extendedStory.solution.deductionChain || [];
+  const deductionChain = story.solution.deductionChain ?? [];
   return (
     <>
       <Page>
         <PageTitle>Soluzione — {story.title} (SPOILER)</PageTitle>
         {story.verificationWarning && <Text>{story.verificationWarning}</Text>}
-        <div style={{ border: '2px solid #b91c1c', padding: 16, marginBottom: 24, color: '#991b1b' }}><strong>SPOILER:</strong> riservato all’organizzatore. Non consegnare ai partecipanti prima della conclusione.</div>
-        <SectionTitle>Il colpevole</SectionTitle>
+        <Text>Riservato all’organizzatore fino alla rivelazione finale.</Text>
+        <SectionTitle>{story.solution.culprits?.length > 1 ? 'I colpevoli' : 'Il colpevole'}</SectionTitle>
         <Text>{story.solution.culprits?.join(' e ')}</Text>
         <SectionTitle>Movente</SectionTitle>
         <Text>{story.solution.motive}</Text>
@@ -288,24 +283,19 @@ const SolutionPdfContent: React.FC<{ story: StoryData }> = ({ story }) => {
         <Text>{story.solution.how}</Text>
       </Page>
       <Page>
-        <PageTitle>Ricostruzione del caso</PageTitle>
         <SectionTitle>Retroscena completo</SectionTitle>
         <Text>{story.solution.backstory}</Text>
       </Page>
       {deductionChain.length > 0 && <Page>
-        <PageTitle>Catena di deduzioni (SPOILER)</PageTitle>
-        <div style={{ border: '2px solid #b91c1c', padding: 14, marginBottom: 18, color: '#991b1b' }}><strong>Riservato all’organizzatore.</strong> Segui questi passaggi per spiegare la soluzione dopo le accuse.</div>
+        <SectionTitle>Catena di deduzioni (SPOILER)</SectionTitle>
         <ol style={{ paddingLeft: 24 }}>{deductionChain.map((step, index) => <li key={`${index}-${step}`} style={{ marginBottom: 10 }}>{step}</li>)}</ol>
       </Page>}
       {clueGroups.map((clues, pageIndex) => <Page key={pageIndex} compact>
-        <PageTitle>Mappa degli indizi (SPOILER){clueGroups.length > 1 ? ` — ${pageIndex + 1}` : ''}</PageTitle>
+        <PageTitle continued={pageIndex > 0}>Mappa degli indizi (SPOILER)</PageTitle>
         {evidence.length === 0 ? <Text>Questa storia non include ancora indizi strutturati.</Text> : clues.map((clue) => (
           <div key={clue.id || clue.title} style={{ border: '1px solid #9ca3af', padding: 12, marginBottom: 12, breakInside: 'avoid' }}>
             <h2 style={{ fontSize: 17, margin: '0 0 6px' }}>{clue.title || clue.id} · {roundLabel(clue.round)} · {clueTypeLabel(clue.type)}</h2>
-            <p style={{ margin: '0 0 6px' }}><strong>Destinatari:</strong> {clue.recipients.join(', ')}</p>
-            <Text>{clue.content}</Text>
-            <p style={{ margin: '0 0 6px' }}><strong>Collegamento alla soluzione:</strong> {clue.solutionLink}</p>
-            <p style={{ margin: 0 }}><strong>Nota organizzatore:</strong> {clue.organizerNote}</p>
+            <Text keepTogether>{`Destinatari: ${clue.recipients.join(', ')}\n${clue.content}\n\nCollegamento alla soluzione: ${clue.solutionLink}\nNota organizzatore: ${clue.organizerNote}`}</Text>
           </div>
         ))}
       </Page>)}
@@ -347,7 +337,7 @@ const CharacterPdfContent: React.FC<{ character: Character; story: StoryData }> 
             {roundClues[index].map((clue) => (
               <div key={clue.id || clue.title} style={{ borderLeft: '4px solid #b45309', padding: '8px 12px', margin: '12px 0', background: '#fffbeb', breakInside: 'avoid' }}>
                 <h3>{clue.title || 'Indizio'}</h3>
-                <Text>{clue.content}</Text>
+                <Text keepTogether>{clue.content}</Text>
               </div>
             ))}
           </>}

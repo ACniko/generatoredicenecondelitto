@@ -76,6 +76,7 @@ export function createGenerationRuntime(playerCount: number, theme: string, opti
     getStage: <T>(key: string) => cp.stages[key] ? clone(cp.stages[key]) as any : undefined,
     saveStage(key, value, validated) { cp.stages[key] = { value: clone(value), validated }; persist(); },
     invalidateStages(keys) { keys.forEach(key => delete cp.stages[key]); persist(); },
+    recordMetric(metric) { cp.metrics.push(metric); persist(); },
     requestJson, progress, assertActive,
     pause(error) { cp.status = 'paused'; if (error instanceof GenerationPausedError) cp.retryAt = error.retryAt; persist(); wake(); },
     complete(story) { cp.status = 'complete'; delete cp.retryAt; cp.finalStory = clone(story); persist(); return story; },
