@@ -256,3 +256,13 @@ test('a short round repair includes the missing section and length requirements 
   });
   assert.equal(calls.filter(call => call.phase === 'field_repair').length, 1);
 });
+test('a substantial malformed round is rebuilt from its canonical facts without another AI request', async () => {
+  const { story, calls } = await run(4, ({ phase, result, data }) => {
+    if (phase === 'character_batch' && data.selected[0].id === 'c0') {
+      result.characters[0].round1Info = Array(59).fill('testo').join(' ');
+    }
+  });
+  assert.equal(calls.filter(call => call.phase === 'field_repair').length, 0);
+  assert.match(story.characters[0].round1Info, /Fatti che conosci:.*Fatto 1/u);
+  assert.match(story.characters[0].round1Info, /Obiettivo concreto:.*Personaggio 2 Rossi/u);
+});

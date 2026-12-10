@@ -24,11 +24,39 @@ function uniqueExpected<T>(items: T[], allowed: string[], key: (item: T) => stri
   const seen = new Set<string>();
   return items.filter(item => { const identity = key(item); if (!allowed.includes(identity) || seen.has(identity)) return false; seen.add(identity); return true; });
 }
+const roundFields = ['round1Info', 'round2Info', 'round3Info'] as const;
+const roundLabels = ['Fatti che conosci:', 'Cosa puoi rivelare:', 'Obiettivo concreto:', 'Informazione nuova:'];
+function hasPlayableRound(text: string, name: string, plan: CanonicalPlan): boolean {
+  const objective = text.match(/Obiettivo concreto:\s*([\s\S]*?)(?=Informazione nuova:|$)/u)?.[1] ?? '';
+  return roundLabels.every(label => text.includes(label)) &&
+    plan.cast.some(other => other.name !== name && normalize(objective).includes(normalize(other.name)));
+}
+function canonicalRound(original: string, character: CanonicalCharacter, round: number, plan: CanonicalPlan): string {
+  if (typeof original !== 'string' || words(original) < L.roundInfo || hasPlayableRound(original, character.name, plan)) return original;
+  const facts = character.knowledgeByRound.find(entry => entry.round === round)?.facts;
+  const clue = plan.clues.find(entry => entry.round === round && entry.recipientId === character.id);
+  const partner = plan.cast.find(entry => entry.id === character.relationships[0]?.characterId && entry.id !== character.id)
+    ?? plan.cast.find(entry => entry.id !== character.id);
+  if (!facts?.length || !clue || !partner) return original;
+  return [
+    `Fatti che conosci: ${facts.join(' • ')}. Tieni distinto ciò che hai osservato dalle voci degli altri ospiti.`,
+    'Cosa puoi rivelare: condividi un dettaglio verificabile con chi può confrontarlo con la propria versione dei fatti. Custodisci il resto finché non è utile al confronto.',
+    `Obiettivo concreto: chiedi a ${partner.name} di confrontare le sue osservazioni con la tua prova e annota un punto di accordo o una discrepanza.`,
+    `Informazione nuova: ${clue.fact}`,
+  ].join('\n');
+}
 function normalizeCharacters(value: { characters: Character[] }, selected: CanonicalCharacter[], plan: CanonicalPlan) {
   if (!value || !Array.isArray(value.characters)) return value;
-  return { characters: uniqueExpected(value.characters, selected.map(c => c.name), c => c?.name).map(c => ({ ...c,
-    opinionsOnOthers: Array.isArray(c.opinionsOnOthers) ? uniqueExpected(c.opinionsOnOthers, plan.cast.filter(p => p.name !== c.name).map(p => p.name), o => o?.characterName) : c.opinionsOnOthers,
-  })) };
+  return { characters: uniqueExpected(value.characters, selected.map(c => c.name), c => c?.name).map(c => {
+    const character = selected.find(entry => entry.name === c.name)!;
+    const updated = { ...c, opinionsOnOthers: Array.isArray(c.opinionsOnOthers)
+      ? uniqueExpected(c.opinionsOnOthers, plan.cast.filter(p => p.name !== c.name).map(p => p.name), o => o?.characterName)
+      : c.opinionsOnOthers };
+    roundFields.forEach((field, index) => {
+      updated[field] = canonicalRound(c[field], character, index + 1, plan);
+    });
+    return updated;
+  }) };
 }
 function dependentStages(keys: string[], path: Path, plan: CanonicalPlan): string[] {
   const root = path[0];
@@ -97,9 +125,8 @@ function validateCharacters(value: { characters: Character[] }, selected: Canoni
     const path: Path = ['characters', i];
     issues.push(...exact(c.isCulprit, plan.cast.find(p => p.name === c.name)!.id === plan.culpritId, [...path, 'isCulprit'], { type: 'boolean' }));
     for (const [field, min, max] of [['initialDescription', L.initialDescription, L.initialDescriptionMax], ['relationships', L.relationships, L.relationshipsMax], ['secretsAndMotives', L.secretsAndMotives, L.secretsAndMotivesMax], ['round1Info', L.roundInfo, L.roundInfoMax], ['round2Info', L.roundInfo, L.roundInfoMax], ['round3Info', L.roundInfo, L.roundInfoMax]] as const) issues.push(...lengthIssue(value, [...path, field], min, max));
-    for (const field of ['round1Info', 'round2Info', 'round3Info'] as const) {
-      const text = c[field], objective = text.match(/Obiettivo concreto:\s*([\s\S]*?)(?=Informazione nuova:|$)/u)?.[1] ?? '';
-      if (['Fatti che conosci:', 'Cosa puoi rivelare:', 'Obiettivo concreto:', 'Informazione nuova:'].some(label => !text.includes(label)) || !plan.cast.some(other => other.name !== c.name && normalize(objective).includes(normalize(other.name)))) issues.push(issue([...path, field], 'round_sections', `Round di almeno 55 parole con le sezioni esatte Fatti che conosci:, Cosa puoi rivelare:, Obiettivo concreto:, Informazione nuova:. L'obiettivo nomina un altro partecipante e un'azione al tavolo.`, stringSchema));
+    for (const field of roundFields) {
+      if (!hasPlayableRound(c[field], c.name, plan)) issues.push(issue([...path, field], 'round_sections', `Round di almeno 55 parole con le sezioni esatte Fatti che conosci:, Cosa puoi rivelare:, Obiettivo concreto:, Informazione nuova:. L'obiettivo nomina un altro partecipante e un'azione al tavolo.`, stringSchema));
     }
     const others = plan.cast.filter(other => other.name !== c.name);
     let missing = 0;
