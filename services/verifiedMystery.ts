@@ -3,6 +3,22 @@ import type { CaseProof, Character, EvidenceClue, StoryData } from '../types';
 const firstNames = ['Elena', 'Cesare', 'Viola', 'Tommaso', 'Ada', 'Pietro', 'Lea', 'Gabriele', 'Irene', 'Matteo', 'Nora', 'Dario'];
 const surnames = ['Serra', 'Valli', 'Bellini', 'Ferri', 'Costa', 'Riva', 'Leoni', 'Greco', 'Neri', 'Venturi', 'Sala', 'Moretti'];
 const roles = ['curatore della mostra', 'fotografo della serata', 'responsabile degli ospiti', 'archivista dell’associazione', 'custode delle sale', 'assistente di palco', 'restauratore', 'cronista', 'rappresentante dei soci', 'direttore artistico', 'addetto alle luci', 'referente delle prenotazioni'];
+const styles = [
+  'Ti piace presentare le persone fra loro. Quando il gruppo si divide, cerchi una domanda che tutti possano capire e inviti chi ha parlato meno a rispondere.',
+  'Preferisci i dettagli ai discorsi generici. Prima di farti un’opinione ascolti con calma, cercando di capire quali parole sono osservazioni e quali sono semplici impressioni.',
+  'Ti senti a tuo agio quando tutti riescono a parlare. Se qualcuno prende troppo spazio, riporti la conversazione al punto con una domanda breve e gentile.',
+  'Hai pazienza con chi non ricorda subito. Ti viene naturale mettere in ordine le versioni e chiedere quale dettaglio può essere raccontato senza interpretazioni.',
+  'Ti fidi dei gesti concreti. Quando una discussione diventa tesa, suggerisci una verifica semplice e lasci che siano gli altri a spiegare cosa ne pensano.',
+  'Sei abituato a fare molte cose insieme, ma preferisci affrontare le domande una alla volta. Ti piace far parlare persone che di solito restano in disparte.',
+];
+const conversation = [
+  'Ti incuriosisce come osserva le persone. Lascialo parlare per primo e chiedi cosa gli è rimasto impresso.',
+  'Ti piace la sua precisione, anche se tende a interrompere. Invitalo a formulare una domanda alla volta.',
+  'Lo trovi disponibile ma difficile da interpretare. Chiedi come descriverebbe la situazione con parole sue.',
+  'Stimi il suo modo pratico di affrontare i problemi. Proponigli di confrontare due versioni prima di scegliere.',
+  'Ti sembra sensibile alla pressione degli altri. Parlaci in disparte e lasciagli il tempo di rispondere.',
+  'Apprezzi che non ami trarre subito conclusioni. Chiedigli che cosa lo farebbe cambiare idea.',
+];
 const premises = [
   { title: 'L’ultima apertura', venue: 'una villa aperta al pubblico', victim: 'Andrea Valenti', secret: 'un ammanco nel fondo per il restauro', motive: 'Il controllo dei conti avrebbe rivelato che parte dei fondi era stata deviata per coprire spese personali.', falseItem: 'un guanto scuro', falseAnswer: 'Il guanto faceva parte del materiale del fotografo ed era già visibile in una fotografia precedente.' },
   { title: 'Il registro delle ombre', venue: 'un teatro storico', victim: 'Roberto Amati', secret: 'ricevute per noleggi mai effettuati', motive: 'L’annuncio avrebbe smascherato le false ricevute e portato alla revoca dell’incarico.', falseItem: 'un biglietto strappato', falseAnswer: 'Il biglietto proveniva da una prova generale e il suo numero apparteneva a un blocchetto annullato.' },
@@ -126,6 +142,7 @@ export function generateVerifiedMystery(count: number, rawTheme: string, seed: n
   const characters: Character[] = cast.map((person, i) => {
     const others = cast.filter(other => other !== person);
     const isCulprit = person === culprit;
+    const portrait = styles[i % styles.length];
     const roundInfo = (round: 1 | 2 | 3) => {
       const j = round - 1;
       const partner = witnesses[j] === person ? others[(i + j) % others.length] : witnesses[j];
@@ -138,12 +155,12 @@ export function generateVerifiedMystery(count: number, rawTheme: string, seed: n
     };
     return {
       name: person.name, isCulprit,
-      initialDescription: person.name + ' si occupa del ricevimento come ' + person.role + '. Ha partecipato alla preparazione dell’evento e conosce gli spazi principali. Durante il gioco presenta agli altri il tuo ruolo e chiedi cosa hanno osservato, senza anticipare le informazioni che riceverai più tardi.',
+      initialDescription: person.name + ' si occupa del ricevimento come ' + person.role + '. Ha partecipato alla preparazione dell’evento e conosce gli spazi principali. Durante il gioco presenta agli altri il tuo ruolo e chiedi cosa hanno osservato, senza anticipare le informazioni che riceverai più tardi.\n\n' + portrait,
       relationships: 'Hai collaborato con ' + others[0].name + ' all’accoglienza e hai incontrato ' + others[1].name + ' durante i preparativi. Puoi usare questi contatti per iniziare la discussione. Chiedi sempre se un dettaglio deriva da un’osservazione diretta o se è stato riferito da un’altra persona.',
       secretsAndMotives: isCulprit
         ? 'Hai causato la morte di ' + caseFile.victim + ' nel corridoio di servizio per impedire l’annuncio. ' + caseFile.motive + ' Puoi tacere il movente e proporre spiegazioni alternative ai fatti, senza negare ciò che risulta dai documenti.'
         : 'Non hai partecipato al delitto. Avevi lasciato in sospeso un compito legato al ricevimento e temi di essere giudicato per questo. Puoi spiegare il ritardo senza inventare un alibi. Condividi le tue osservazioni quando il gruppo discute il riscontro del round.',
-      opinionsOnOthers: others.map(other => ({ characterName: other.name, opinion: 'Il ruolo di ' + other.role + ' dà un punto di vista utile. Chiedi quali fatti ha verificato personalmente.' })),
+      opinionsOnOthers: others.map((other, index) => ({ characterName: other.name, opinion: conversation[(i + index) % conversation.length] })),
       round1Info: roundInfo(1), round2Info: roundInfo(2), round3Info: roundInfo(3),
     };
   });

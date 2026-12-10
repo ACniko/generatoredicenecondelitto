@@ -9,36 +9,55 @@ export function textForPdf(value: string): string {
 }
 
 export function documentBlocks(element: HTMLElement, round?: number): PdfBlock[] {
-  return Array.from(element.querySelectorAll<HTMLElement>('.pdf-page'))
-    .filter(page => round === undefined ? !page.dataset.round : Number(page.dataset.round) === round)
-    .flatMap(page => Array.from(page.querySelectorAll<HTMLElement>('h1, h2, p, li'))
-      .map(node => ({
-        type: node.tagName === 'H1' ? 'title' as const : node.tagName === 'H2' ? 'heading' as const : 'text' as const,
-        text: textForPdf((node.tagName === 'LI' ? '- ' : '') + (node.textContent ?? '').trim()),
-      }))
-      .filter(block => block.text.trim()));
+  const blocks: PdfBlock[] = [];
+  let documentTitle: string | undefined;
+  const pages = Array.from(element.querySelectorAll<HTMLElement>('.pdf-page'))
+    .filter(page => round === undefined ? !page.dataset.round : Number(page.dataset.round) === round);
+  for (const page of pages) {
+    for (const node of page.querySelectorAll<HTMLElement>('h1, h2, h3, p, li')) {
+      const text = textForPdf((node.textContent ?? '').trim());
+      if (!text) continue;
+      if (node.tagName === 'H1') {
+        if (documentTitle === undefined) {
+          documentTitle = text;
+          blocks.push({ type: 'title', text });
+        } else if (text !== documentTitle) blocks.push({ type: 'heading', text });
+      } else if (node.tagName === 'H2' || node.tagName === 'H3') {
+        blocks.push({ type: 'heading', text });
+      } else {
+        blocks.push({ type: 'text', text: node.tagName === 'LI' ? '- ' + text : text });
+      }
+    }
+  }
+  return blocks;
 }
 
 export async function makeTextPdf(blocks: PdfBlock[]) {
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
-  const left = 18, width = 174, bottom = 277;
-  let y = 19;
-  const newPage = () => { pdf.addPage(); y = 19; };
+  const left = 20, width = 170, top = 23, bottom = 273;
+  const style = {
+    title: { size: 19, step: 9, before: 0, after: 6 },
+    heading: { size: 13, step: 6.5, before: 4, after: 3 },
+    text: { size: 11, step: 5.2, before: 0, after: 3.2 },
+  };
+  let y = top;
   for (const { type, text } of blocks) {
-    const size = type === 'title' ? 19 : type === 'heading' ? 13 : 11;
-    const lineHeight = size * 0.44;
+    const { size, step, before, after } = style[type];
     pdf.setFont('helvetica', type === 'text' ? 'normal' : 'bold');
     pdf.setFontSize(size);
     pdf.setTextColor(type === 'text' ? '#18202a' : '#20384f');
     const lines: string[] = pdf.splitTextToSize(text, width);
-    if (y + Math.min(lines.length + (type === 'text' ? 0 : 2), 5) * lineHeight > bottom) newPage();
+    const protectedLines = type === 'text' ? Math.min(lines.length, 2) : lines.length;
+    const reserve = type === 'text' ? 0 : after + style.text.step * 2;
+    if (y + before + protectedLines * step + reserve > bottom) { pdf.addPage(); y = top; }
+    if (y !== top) y += before;
     for (const line of lines) {
-      if (y > bottom) newPage();
+      if (y > bottom) { pdf.addPage(); y = top; }
       pdf.text(line, left, y);
-      y += lineHeight;
+      y += step;
     }
-    y += type === 'title' ? 4 : 2.5;
+    y += after;
   }
   const pages = pdf.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {

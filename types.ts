@@ -47,6 +47,7 @@ export interface CaseProof {
 
 export interface StoryData {
   proof?: CaseProof;
+  prose?: 'ai';
   edition?: 'essential';
   verificationWarning?: string;
   title: string;

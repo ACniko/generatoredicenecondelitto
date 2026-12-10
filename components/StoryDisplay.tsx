@@ -128,42 +128,56 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
     <div className="animate-fade-in">
       <div className="text-center mb-8">
         <h2 className="text-3xl font-bold text-amber-300">{story.title}</h2>
-        <p className="text-gray-400 mt-2 max-w-3xl mx-auto">{story.commonDocument.introduction}</p>
+        <p className="mx-auto mt-3 max-w-3xl break-words whitespace-pre-line leading-relaxed text-slate-300">{story.commonDocument.introduction}</p>
       </div>
 
       <div className="space-y-6 mb-8">
-        <div className="bg-gray-700/50 p-6 rounded-lg">
-          <h3 className="text-xl font-bold text-amber-400 mb-4 border-b border-amber-800 pb-2">Materiale comune (per tutti)</h3>
-          <button onClick={() => handleDownload('common')} className="w-full flex items-center justify-center gap-3 bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg">
-            <MapIcon className="w-6 h-6" /> Scarica introduzione, scena e personaggi
-          </button>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <section className="min-w-0 rounded-xl border border-slate-600 bg-slate-800/80 p-4 sm:p-5">
+            <h3 className="mb-4 text-xl font-semibold text-amber-300">Materiale comune</h3>
+            <button type="button" onClick={() => handleDownload('common')} className="flex w-full items-center gap-3 rounded-lg bg-green-700 px-4 py-3 text-left font-semibold leading-snug text-white hover:bg-green-600">
+              <MapIcon className="h-5 w-5 shrink-0" /> Scarica introduzione, scena e personaggi
+            </button>
+          </section>
+          <section className="min-w-0 rounded-xl border border-slate-600 bg-slate-800/80 p-4 sm:p-5">
+            <h3 className="mb-4 text-xl font-semibold text-amber-300">Per l’organizzatore</h3>
+            <div className="grid gap-2">
+              <button type="button" onClick={() => handleDownload('rules')} className="flex w-full items-center gap-3 rounded-lg bg-blue-700 px-4 py-3 text-left font-semibold leading-snug text-white hover:bg-blue-600">
+                <BookOpenIcon className="h-5 w-5 shrink-0" /> Scarica regole e guida del gioco
+              </button>
+              <button type="button" onClick={() => handleDownload('solution')} className="flex w-full items-center gap-3 rounded-lg bg-red-800 px-4 py-3 text-left font-semibold leading-snug text-white hover:bg-red-700">
+                <KeyIcon className="h-5 w-5 shrink-0" /> Scarica soluzione e indizi (SPOILER)
+              </button>
+            </div>
+          </section>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-gray-700/50 p-6 rounded-lg">
-            <h3 className="text-xl font-bold text-amber-400 mb-4 border-b border-amber-800 pb-2">Per l’organizzatore</h3>
-            <div className="space-y-4">
-              <button onClick={() => handleDownload('rules')} className="w-full flex items-center justify-center gap-3 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg">
-                <BookOpenIcon className="w-6 h-6" /> Scarica regole e guida del gioco
-              </button>
-              <button onClick={() => handleDownload('solution')} className="w-full flex items-center justify-center gap-3 bg-red-700 hover:bg-red-800 text-white font-bold py-3 px-4 rounded-lg">
-                <KeyIcon className="w-6 h-6" /> Scarica soluzione e indizi (SPOILER)
-              </button>
-            </div>
-          </div>
-          <div className="bg-gray-700/50 p-6 rounded-lg">
-            <h3 className="text-xl font-bold text-amber-400 mb-4 border-b border-amber-800 pb-2">Schede personaggio (individuali)</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {story.characters.map((char, index) => (
-                <div key={char.name} className="rounded border border-slate-500 p-3">
-                  <h4 className="font-semibold">{char.name}</h4>
-                  <button type="button" className="px-2 py-2 underline" aria-label={char.name + ' – Scheda iniziale'} onClick={() => handleDownload('character', index)}>Scheda iniziale</button>
-                  {[1, 2, 3].map(round => <button key={round} type="button" className="px-2 py-2 underline" aria-label={char.name + ' – Round ' + round} onClick={() => handleDownload('character', index, round)}>Round {round}</button>)}
+        <section className="space-y-4">
+          <h3 className="text-xl font-semibold text-amber-300">Schede dei personaggi</h3>
+          <p className="text-sm leading-relaxed text-slate-300">Consegna prima la scheda iniziale. Distribuisci ciascun PDF del round solo quando inizia.</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            {story.characters.map((char, index) => (
+              <article key={char.name} className="min-w-0 space-y-3 rounded-xl border border-slate-600 bg-slate-800/80 p-4 sm:p-5">
+                <h4 className="break-words text-lg font-semibold leading-snug text-white">{char.name}</h4>
+                <details className="rounded-lg border border-slate-600 p-3 text-sm leading-relaxed text-slate-200">
+                  <summary className="cursor-pointer font-semibold">Anteprima scheda riservata</summary>
+                  <div className="mt-4 space-y-4 break-words">
+                    <section><h5 className="mb-1 font-semibold text-amber-200">Descrizione pubblica</h5><p className="whitespace-pre-line">{char.initialDescription}</p></section>
+                    <section><h5 className="mb-1 font-semibold text-amber-200">Il tuo punto di vista</h5><p className="whitespace-pre-line">{char.relationships}</p></section>
+                    <section><h5 className="mb-2 font-semibold text-amber-200">Cosa pensi degli altri</h5>
+                      <ul className="list-disc space-y-2 pl-5">{char.opinionsOnOthers.map(op => <li key={op.characterName}><strong>{op.characterName}: </strong>{op.opinion}</li>)}</ul>
+                    </section>
+                    <section><h5 className="mb-1 font-semibold text-amber-200">Segreti e motivazioni</h5><p className="whitespace-pre-line">{char.secretsAndMotives}</p></section>
+                  </div>
+                </details>
+                <button type="button" className="w-full rounded-lg bg-slate-600 px-3 py-2.5 text-left font-semibold leading-snug text-white hover:bg-slate-500" aria-label={char.name + ' – Scheda iniziale'} onClick={() => handleDownload('character', index)}>Scarica scheda iniziale</button>
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                  {[1, 2, 3].map(round => <button key={round} type="button" className="rounded-lg border border-slate-500 px-1 py-2 text-center text-xs font-medium leading-snug text-slate-100 hover:bg-slate-700 sm:text-sm" aria-label={char.name + ' – Round ' + round} onClick={() => handleDownload('character', index, round)}>Round {round}</button>)}
                 </div>
-              ))}
-            </div>
+              </article>
+            ))}
           </div>
-        </div>
+        </section>
       </div>
 
       <div className="text-center mt-8">
@@ -301,12 +315,11 @@ const CharacterPdfContent: React.FC<{ character: Character; story: StoryData }> 
   const receivedClues = getEvidence(story).filter((clue) => clue.recipients.includes(character.name));
   const roundClues = [1, 2, 3].map((round) => receivedClues.filter((clue) => roundLabel(clue.round) === `Round ${round}`));
   const opinions = character.opinionsOnOthers || [];
-  const opinionSplit = Math.ceil(opinions.length / 2);
   return (
     <>
       <Page compact>
-        <PageTitle>{character.name}</PageTitle>
-        <p style={{ textAlign: 'center', color: '#4b5563', fontStyle: 'italic', marginTop: -15, marginBottom: 24 }}>Scheda riservata — non mostrare agli altri senza il tuo consenso.</p>
+        <PageTitle>{character.name} — Scheda iniziale</PageTitle>
+        <p>Scheda riservata. Condividi le informazioni indicate come pubbliche.</p>
         <SectionTitle>Descrizione pubblica</SectionTitle>
         <Text>{character.initialDescription}</Text>
         <SectionTitle>Il tuo punto di vista</SectionTitle>
@@ -315,19 +328,12 @@ const CharacterPdfContent: React.FC<{ character: Character; story: StoryData }> 
       <Page compact>
         <PageTitle>Relazioni e opinioni</PageTitle>
         <SectionTitle>Le tue opinioni sugli altri</SectionTitle>
-        {opinions.length ? opinions.slice(0, opinionSplit).map((op, index) => (
-          <div key={`${op.characterName}-${index}`} style={{ marginBottom: 16, breakInside: 'avoid' }}>
-            <strong>{op.characterName}</strong><Text>{op.opinion}</Text>
-          </div>
-        )) : <Text>Non hai ancora un’opinione particolare sugli altri personaggi.</Text>}
+        {opinions.length ? <ul>
+          {opinions.map(op => <li key={op.characterName}><strong>{op.characterName}: </strong>{op.opinion}</li>)}
+        </ul> : <Text>Non hai ancora un’opinione particolare sugli altri personaggi.</Text>}
       </Page>
       <Page compact>
         <PageTitle>Motivazioni personali</PageTitle>
-        {opinions.slice(opinionSplit).map((op, index) => (
-          <div key={`${op.characterName}-${index + opinionSplit}`} style={{ marginBottom: 8, breakInside: 'avoid' }}>
-            <strong>{op.characterName}</strong><Text>{op.opinion}</Text>
-          </div>
-        ))}
         <SectionTitle>Segreti e motivazioni</SectionTitle>
         <Text>{character.secretsAndMotives}</Text>
       </Page>
@@ -340,7 +346,7 @@ const CharacterPdfContent: React.FC<{ character: Character; story: StoryData }> 
             <SectionTitle>Indizi che possiedi</SectionTitle>
             {roundClues[index].map((clue) => (
               <div key={clue.id || clue.title} style={{ borderLeft: '4px solid #b45309', padding: '8px 12px', margin: '12px 0', background: '#fffbeb', breakInside: 'avoid' }}>
-                <strong>{clue.title || 'Indizio'}</strong>
+                <h3>{clue.title || 'Indizio'}</h3>
                 <Text>{clue.content}</Text>
               </div>
             ))}

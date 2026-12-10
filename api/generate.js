@@ -5,9 +5,9 @@ export const config = { maxDuration: 300 };
 const phasePolicies = {
   canonical_plan: [8192], canonical_clues: [2048, 4], common_document: [2304], solution: [1792],
   evidence_batch: [1536, 4], character_batch: [3072, 2], field_repair: [2304, 4],
-  story_verification: [8192], themes: [4096],
+  story_verification: [8192], themes: [4096], narrative_enrichment: [3072],
 };
-const fastPhases = new Set(['themes', 'canonical_clues', 'common_document', 'evidence_batch', 'character_batch']);
+const fastPhases = new Set(['themes', 'narrative_enrichment', 'canonical_clues', 'common_document', 'evidence_batch', 'character_batch']);
 
 function requestMetadata(result, phase, status, startedAt) {
   const usage = result?.usage;
