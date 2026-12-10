@@ -228,3 +228,20 @@ test('the outline accepts two valid relationships without spending repair calls'
   assert.equal(result.calls.filter(call => call.phase === 'field_repair').length, 0);
   assert.equal(result.story.characters.length, 5);
 });
+test('a recovered card is kept when only one of its text fields needs repair', async () => {
+  let recovered = false;
+  const { story, calls } = await run(4, args => {
+    if (args.phase === 'character_batch' && args.data.selected[0].id === 'c0') args.result.characters.pop();
+    if (args.phase !== 'field_repair') return;
+    repairOriginal(args);
+    if (args.data.code === 'missing_character' && !recovered) {
+      recovered = true;
+      args.result.value.initialDescription = 'Breve';
+    }
+  });
+  const repairs = calls.filter(call => call.phase === 'field_repair');
+  assert.equal(repairs.length, 2);
+  assert.equal(repairs[0].data.code, 'missing_character');
+  assert.deepEqual(repairs[1].data.path, ['characters', 1, 'initialDescription']);
+  assert.equal(story.characters.length, 4);
+});

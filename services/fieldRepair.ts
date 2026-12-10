@@ -100,7 +100,11 @@ export async function validatedStage<T>(runtime: GenerationRuntime, key: string,
       const remaining = validate(candidate);
       // A patch changes only its subtree. Newly visible sibling errors are
       // independent and never justify discarding an accepted replacement.
-      if (remaining.some(next => overlaps(next.path, issue.path))) continue;
+      if (remaining.some(next => {
+        if (!overlaps(next.path, issue.path)) return false;
+        // A recovered item can be kept and repaired field by field.
+        return !issue.code.startsWith('missing_') || next.path.length <= issue.path.length;
+      })) continue;
       draft = candidate;
       pendingTargets.delete(keyOf(issue));
       onPatch?.(issue.path, draft);
