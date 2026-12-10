@@ -121,7 +121,7 @@ test('structured-output validation failures are marked for a client retry', asyn
 });
 
 test('explicit phases enforce server caps and reasoning policy', async () => {
-  const caps = { canonical_plan: 8192, canonical_clues: 2048, common_document: 4096, solution: 3072, evidence_batch: 4096, character_batch: 5120, field_repair: 4096, story_verification: 8192, themes: 4096 };
+  const caps = { canonical_plan: 8192, canonical_clues: 2048, common_document: 2304, solution: 1792, evidence_batch: 1536, character_batch: 3072, field_repair: 2304, story_verification: 8192, themes: 4096 };
   for (const [phase, cap] of Object.entries(caps)) {
     const { captured, response } = await callHandler({ prompt: 'Generate JSON', phase, max_completion_tokens: 999999, reasoning_effort: 'high' });
     assert.equal(captured.max_completion_tokens, cap);
@@ -236,12 +236,12 @@ test('server uses the smaller prose model even for an older browser payload', as
     assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'low');
     process.env.AI_PHASE_BUDGETS = 'legacy';
     const rollback = await callHandler({ prompt: 'JSON', phase: 'evidence_batch', model: 'openai/gpt-oss-120b' });
-    assert.equal(rollback.captured.max_completion_tokens, 4096);
+    assert.equal(rollback.captured.max_completion_tokens, 1536);
     assert.equal(rollback.response.body.metadata.phase, 'evidence_batch');
     assert.equal(rollback.captured.model, 'openai/gpt-oss-20b');
     assert.equal((await callHandler({ prompt: 'JSON', phase: 'themes' })).captured.max_completion_tokens, 4096);
     process.env.AI_PHASE_BUDGETS = 'invalid';
-    assert.equal((await callHandler({ prompt: 'JSON', phase: 'evidence_batch' })).captured.max_completion_tokens, 4096);
+    assert.equal((await callHandler({ prompt: 'JSON', phase: 'evidence_batch' })).captured.max_completion_tokens, 1536);
   } finally {
     if (previousEffort === undefined) delete process.env.AI_PROSE_REASONING_EFFORT;
     else process.env.AI_PROSE_REASONING_EFFORT = previousEffort;

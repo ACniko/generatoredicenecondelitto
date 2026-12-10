@@ -264,7 +264,7 @@ const RulesPdfContent: React.FC = () => (
     <Page>
       <PageTitle>Guida dell’organizzatore</PageTitle>
       <SectionTitle>Obiettivo e preparazione</SectionTitle>
-      <Text>L’obiettivo è ricostruire il delitto attraverso domande, interpretazione dei personaggi e confronto degli indizi. La partita completa dura circa 2 ore e 30 minuti; prevedi 2–3 ore con cena e pause.</Text>
+      <Text>L’obiettivo è ricostruire il delitto attraverso domande, interpretazione dei personaggi e confronto degli indizi. La partita dura circa 60 minuti. Aggiungi a parte il tempo per cena e pause.</Text>
       <ol style={{ paddingLeft: 24 }}>
         <li>Stampa una copia del documento comune e una scheda riservata per ciascun partecipante.</li>
         <li>Conserva per te la guida e la soluzione: contengono spoiler e collegamenti tra le prove.</li>
@@ -273,19 +273,18 @@ const RulesPdfContent: React.FC = () => (
       </ol>
       <SectionTitle>Scansione consigliata</SectionTitle>
       <ul style={{ paddingLeft: 24 }}>
-        <li><strong>Accoglienza e lettura comune — 15 minuti:</strong> presenta il caso, la scena e i personaggi.</li>
-        <li><strong>Preparazione dei ruoli — 10 minuti:</strong> distribuisci le schede; ognuno legge in silenzio la parte pubblica e i propri obiettivi.</li>
-        <li><strong>Round 1 — 30 minuti:</strong> presentazioni, relazioni e primi alibi. Incoraggia tutti a parlare con almeno tre persone.</li>
+        <li><strong>Accoglienza e lettura comune — 7 minuti:</strong> presenta il caso, la scena e i personaggi.</li>
+        <li><strong>Preparazione dei ruoli — 5 minuti:</strong> distribuisci le schede; ognuno legge in silenzio la parte pubblica e i propri obiettivi.</li>
+        <li><strong>Round 1 — 12 minuti:</strong> presentazioni, relazioni e primi alibi. Incoraggia tutti a parlare con almeno tre persone.</li>
       </ul>
     </Page>
     <Page>
       <PageTitle>Conduzione dei round</PageTitle>
       <ul style={{ paddingLeft: 24 }}>
-        <li><strong>Round 2 — 35 minuti:</strong> annuncia il round, poi consegna o fai leggere solo le nuove informazioni e gli indizi assegnati. Lascia tempo per interrogatori mirati.</li>
-        <li><strong>Pausa — 10 minuti:</strong> i giocatori possono riordinare gli appunti; non anticipare le informazioni successive.</li>
-        <li><strong>Round 3 — 35 minuti:</strong> distribuisci le ultime rivelazioni e gli indizi. Invita il gruppo a confrontare orari, moventi e prove.</li>
-        <li><strong>Accuse e confronto — 20 minuti:</strong> ogni persona indica un sospetto e motiva l’accusa con almeno una prova. Concedi una breve replica ai sospettati.</li>
-        <li><strong>Rivelazione — 15 minuti:</strong> leggi la soluzione e ricostruisci la catena di deduzioni, chiarendo anche i depistaggi.</li>
+        <li><strong>Round 2 — 12 minuti:</strong> annuncia il round, poi consegna o fai leggere solo le nuove informazioni e gli indizi assegnati. Lascia tempo per interrogatori mirati.</li>
+        <li><strong>Round 3 — 12 minuti:</strong> distribuisci le ultime rivelazioni e gli indizi. Invita il gruppo a confrontare orari, moventi e prove.</li>
+        <li><strong>Accuse e confronto — 7 minuti:</strong> ogni persona indica un sospetto e motiva l’accusa con almeno una prova. Concedi una breve replica ai sospettati.</li>
+        <li><strong>Rivelazione — 5 minuti:</strong> leggi la soluzione e ricostruisci la catena di deduzioni, chiarendo anche i depistaggi.</li>
       </ul>
       <SectionTitle>Gestire gli indizi privati</SectionTitle>
       <Text>Le prove con destinatario specifico restano inizialmente private: il proprietario decide quando mostrarle o raccontarle, salvo che la scheda dica diversamente. Se la partita si blocca, invita i giocatori a condividere un fatto concreto invece di rivelare direttamente la conclusione. Controlla che nessun round venga distribuito in anticipo.</Text>
@@ -301,7 +300,7 @@ const RulesPdfContent: React.FC = () => (
       </ul>
       <SectionTitle>Discussione finale</SectionTitle>
       <Text>Dopo la soluzione, chiedi quali indizi sono stati decisivi, quali sospetti erano plausibili e quali informazioni sono state comunicate troppo tardi o troppo presto. Il confronto aiuta a chiudere la storia e a migliorare le partite successive.</Text>
-      <p style={{ marginTop: 38, borderTop: '1px solid #d1d5db', paddingTop: 14, color: '#4b5563' }}>Durata prevista senza cena: circa 170 minuti. Aggiungi il tempo del pasto e delle pause per una serata da 2–3 ore.</p>
+      <p style={{ marginTop: 38, borderTop: '1px solid #d1d5db', paddingTop: 14, color: '#4b5563' }}>Durata prevista: circa 60 minuti di gioco, esclusi pasto ed eventuali pause.</p>
     </Page>
   </>
 );

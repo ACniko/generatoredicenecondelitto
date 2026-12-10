@@ -21,7 +21,7 @@ const heroShowcase = [
   {
     icon: <BeakerIcon className="w-6 h-6 text-amber-300" aria-hidden="true" />,
     title: 'Temi rapidi, storie complete',
-    description: "Scegli un tema e crea una storia originale pensata per una partita di 2–3 ore."
+    description: "Scegli un tema e crea una storia originale pensata per una partita di circa un’ora."
   },
   {
     icon: <MapIcon className="w-6 h-6 text-amber-300" aria-hidden="true" />,
@@ -240,7 +240,7 @@ const App: React.FC = () => {
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-amber-200">
-                  <HourGlassIcon className="w-4 h-4" aria-hidden="true" /> partita consigliata: 2–3 ore
+                  <HourGlassIcon className="w-4 h-4" aria-hidden="true" /> partita consigliata: circa un’ora
                 </div>
               </div>
 

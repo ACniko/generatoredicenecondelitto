@@ -3,8 +3,8 @@ import Groq from 'groq-sdk';
 export const config = { maxDuration: 300 };
 
 const phasePolicies = {
-  canonical_plan: [8192], canonical_clues: [2048, 4], common_document: [4096], solution: [3072],
-  evidence_batch: [4096, 4], character_batch: [5120, 2], field_repair: [4096, 4],
+  canonical_plan: [8192], canonical_clues: [2048, 4], common_document: [2304], solution: [1792],
+  evidence_batch: [1536, 4], character_batch: [3072, 2], field_repair: [2304, 4],
   story_verification: [8192], themes: [4096],
 };
 const fastPhases = new Set(['themes', 'canonical_clues', 'common_document', 'evidence_batch', 'character_batch']);

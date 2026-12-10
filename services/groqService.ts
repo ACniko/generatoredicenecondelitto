@@ -59,7 +59,7 @@ function validateCommon(value: CommonDraft, plan: CanonicalPlan): ValidationIssu
   const issues = structure(value, commonDraftSchema);
   if (issues.length) return issues;
   issues.push(...lengthIssue(value, ['introduction'], L.commonIntroduction, L.commonIntroductionMax), ...lengthIssue(value, ['crimeSceneMapDescription'], L.crimeScene, L.crimeSceneMax));
-  plan.cast.filter(c => !value.publicProfiles.some(p => p.characterName === c.name)).forEach((c, offset) => issues.push(issue(['publicProfiles', value.publicProfiles.length + offset], 'missing_public_profile', `Solo il profilo pubblico di ${c.name}, 45–70 parole, senza segreti, con nome completo nel testo.`, objectSchema({ characterName: { type: 'string', enum: [c.name] }, description: stringSchema }))));
+  plan.cast.filter(c => !value.publicProfiles.some(p => p.characterName === c.name)).forEach((c, offset) => issues.push(issue(['publicProfiles', value.publicProfiles.length + offset], 'missing_public_profile', `Solo il profilo pubblico di ${c.name}, circa 27 parole, senza segreti, con nome completo nel testo.`, objectSchema({ characterName: { type: 'string', enum: [c.name] }, description: stringSchema }))));
   const profileWords = value.publicProfiles.map(profile => words(profile.description));
   const totalWords = profileWords.reduce((sum, count) => sum + count, 0);
   const targetWords = plan.cast.length * L.characterOverviewPerPlayer;
@@ -68,9 +68,9 @@ function validateCommon(value: CommonDraft, plan: CanonicalPlan): ValidationIssu
   value.publicProfiles.forEach((profile, index) => {
     const minimum = needsMoreText && index === shortest
       ? Math.min(L.characterOverviewMaxPerPlayer, Math.max(L.characterOverviewPerPlayer, profileWords[index] + targetWords - totalWords))
-      : L.characterOverviewPerPlayer - 5;
+      : L.characterOverviewPerPlayer - 3;
     issues.push(...lengthIssue(value, ['publicProfiles', index, 'description'], minimum, L.characterOverviewMaxPerPlayer));
-    if (!profile.description.includes(profile.characterName)) issues.push(issue(['publicProfiles', index, 'description'], 'public_profile_name', `Profilo pubblico di 45–70 parole con il nome esatto ${profile.characterName}; solo fatti pubblici.`, stringSchema));
+    if (!profile.description.includes(profile.characterName)) issues.push(issue(['publicProfiles', index, 'description'], 'public_profile_name', `Profilo pubblico di circa 27 parole con il nome esatto ${profile.characterName}; solo fatti pubblici.`, stringSchema));
   });
   return issues;
 }
@@ -81,7 +81,7 @@ function validateSolution(value: StoryData['solution'], plan: CanonicalPlan): Va
   for (const [field, min, max] of [['motive', L.motive, L.motiveMax], ['how', L.method, L.methodMax], ['backstory', L.backstory, L.backstoryMax]] as const) {
     issues.push(...lengthIssue(value, [field], min, max));
   }
-  if (value.deductionChain.length < L.deductionSteps || value.deductionChain.length > L.deductionStepsMax) issues.push(issue(['deductionChain'], 'deduction_count', 'Richiesti 4–6 passaggi deduttivi canonici, 25–80 parole ciascuno.', solutionSchema.properties.deductionChain));
+  if (value.deductionChain.length < L.deductionSteps || value.deductionChain.length > L.deductionStepsMax) issues.push(issue(['deductionChain'], 'deduction_count', 'Richiesti 4–6 passaggi deduttivi canonici, circa 20 parole ciascuno.', solutionSchema.properties.deductionChain));
   value.deductionChain.forEach((_, i) => issues.push(...lengthIssue(value, ['deductionChain', i], L.deductionStep, L.deductionStepMax)));
   return issues;
 }
@@ -99,19 +99,19 @@ function validateCharacters(value: { characters: Character[] }, selected: Canoni
     for (const [field, min, max] of [['initialDescription', L.initialDescription, L.initialDescriptionMax], ['relationships', L.relationships, L.relationshipsMax], ['secretsAndMotives', L.secretsAndMotives, L.secretsAndMotivesMax], ['round1Info', L.roundInfo, L.roundInfoMax], ['round2Info', L.roundInfo, L.roundInfoMax], ['round3Info', L.roundInfo, L.roundInfoMax]] as const) issues.push(...lengthIssue(value, [...path, field], min, max));
     for (const field of ['round1Info', 'round2Info', 'round3Info'] as const) {
       const text = c[field], objective = text.match(/Obiettivo concreto:\s*([\s\S]*?)(?=Informazione nuova:|$)/u)?.[1] ?? '';
-      if (['Fatti che conosci:', 'Cosa puoi rivelare:', 'Obiettivo concreto:', 'Informazione nuova:'].some(label => !text.includes(label)) || !plan.cast.some(other => other.name !== c.name && normalize(objective).includes(normalize(other.name)))) issues.push(issue([...path, field], 'round_sections', `Round 150–190 parole con le sezioni esatte Fatti che conosci:, Cosa puoi rivelare:, Obiettivo concreto:, Informazione nuova:. L'obiettivo nomina un altro partecipante e un'azione al tavolo.`, stringSchema));
+      if (['Fatti che conosci:', 'Cosa puoi rivelare:', 'Obiettivo concreto:', 'Informazione nuova:'].some(label => !text.includes(label)) || !plan.cast.some(other => other.name !== c.name && normalize(objective).includes(normalize(other.name)))) issues.push(issue([...path, field], 'round_sections', `Round di almeno 55 parole con le sezioni esatte Fatti che conosci:, Cosa puoi rivelare:, Obiettivo concreto:, Informazione nuova:. L'obiettivo nomina un altro partecipante e un'azione al tavolo.`, stringSchema));
     }
     const others = plan.cast.filter(other => other.name !== c.name);
     let missing = 0;
     for (const other of others) {
       const index = c.opinionsOnOthers.findIndex(o => o.characterName === other.name);
       if (index < 0) {
-        issues.push(issue([...path, 'opinionsOnOthers', c.opinionsOnOthers.length + missing++], 'missing_opinion', `Solo l'opinione di ${c.name} su ${other.name}: 45–65 parole, nome esatto.`, objectSchema({ characterName: { type: 'string', enum: [other.name] }, opinion: stringSchema })));
+        issues.push(issue([...path, 'opinionsOnOthers', c.opinionsOnOthers.length + missing++], 'missing_opinion', `Solo l'opinione di ${c.name} su ${other.name}: circa 16 parole, nome esatto.`, objectSchema({ characterName: { type: 'string', enum: [other.name] }, opinion: stringSchema })));
         continue;
       }
       issues.push(...lengthIssue(value, [...path, 'opinionsOnOthers', index, 'opinion'], L.opinionMin, L.opinionMax));
     }
-    if (c.opinionsOnOthers.some(o => !others.some(other => other.name === o.characterName)) || new Set(c.opinionsOnOthers.map(o => o.characterName)).size !== c.opinionsOnOthers.length) issues.push(issue([...path, 'opinionsOnOthers'], 'opinion_targets', `Un'opinione distinta di 45–65 parole per ciascuno: ${others.map(o => o.name).join(', ')}.`, item.properties.opinionsOnOthers));
+    if (c.opinionsOnOthers.some(o => !others.some(other => other.name === o.characterName)) || new Set(c.opinionsOnOthers.map(o => o.characterName)).size !== c.opinionsOnOthers.length) issues.push(issue([...path, 'opinionsOnOthers'], 'opinion_targets', `Un'opinione distinta di circa 16 parole per ciascuno: ${others.map(o => o.name).join(', ')}.`, item.properties.opinionsOnOthers));
   });
   return issues;
 }
@@ -126,7 +126,7 @@ function validateEvidence(value: { evidence: EvidenceClue[] }, selected: Canonic
     for (const field of ['round', 'type'] as const) issues.push(...exact(c[field], fact[field], ['evidence', i, field], { ...evidenceSchema.properties.evidence.items.properties[field], enum: [fact[field]] }));
     issues.push(...exact(c.recipients, [plan.cast.find(p => p.id === fact.recipientId)!.name], ['evidence', i, 'recipients'], arraySchema(stringSchema)));
     for (const [field, min, max] of [['content', L.clue, L.clueMax], ['solutionLink', L.clueSolutionLink, L.clueSolutionLinkMax], ['organizerNote', L.clueOrganizerNote, L.clueOrganizerNoteMax]] as const) issues.push(...lengthIssue(value, ['evidence', i, field], min, max));
-    if (c.type === 'decisive' && !/(?:dimostr|colleg|deduc|esclud|conferm|identific|prov|rivel|mostr)/iu.test(c.solutionLink)) issues.push(issue(['evidence', i, 'solutionLink'], 'deductive_link', 'Spiega in 15–45 parole quale deduzione concreta questa prova dimostra o conferma.', stringSchema));
+    if (c.type === 'decisive' && !/(?:dimostr|colleg|deduc|esclud|conferm|identific|prov|rivel|mostr)/iu.test(c.solutionLink)) issues.push(issue(['evidence', i, 'solutionLink'], 'deductive_link', 'Spiega in circa 16 parole quale deduzione concreta questa prova dimostra o conferma.', stringSchema));
   });
   return issues;
 }
@@ -225,17 +225,17 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
       clues: plan.clues.filter(clue => deductionClues.has(clue.id)).map(({ id, fact }) => ({ id, fact })),
     };
     runtime.progress('common_document', 'Scrittura del documento comune e della soluzione.');
-    const commonDraft = await validatedStage<CommonDraft>(runtime, 'common_document', 'common_document', prompt(`${BASE} Per introduction scrivi tre paragrafi di circa 90 parole ciascuno (270 totali). Per crimeSceneMapDescription scrivi altri tre paragrafi di circa 90 parole ciascuno con luoghi, accessi e oggetti coerenti. publicProfiles contiene una voce per ogni partecipante: characterName è il nome esatto, description è un paragrafo pubblico di circa 55 parole che include quel nome. Conta separatamente le parole in ogni campo prima di rispondere.`, commonContext, {}), commonDraftSchema, v => validateCommon(v, plan), commonContext, undefined, v => normalizeCommon(v, plan));
+    const commonDraft = await validatedStage<CommonDraft>(runtime, 'common_document', 'common_document', prompt(`${BASE} Introduction: circa 125 parole per spiegare occasione, vittima e scoperta. CrimeSceneMapDescription: circa 115 parole, con luoghi, accessi e oggetti coerenti. publicProfiles contiene una voce per ogni partecipante: characterName è il nome esatto, description è un paragrafo pubblico di circa 27 parole che include quel nome.`, commonContext, {}), commonDraftSchema, v => validateCommon(v, plan), commonContext, undefined, v => normalizeCommon(v, plan));
     const commonDocument: StoryData['commonDocument'] = { introduction: commonDraft.introduction, crimeSceneMapDescription: commonDraft.crimeSceneMapDescription, characterOverviews: plan.cast.map(c => commonDraft.publicProfiles.find(p => p.characterName === c.name)!.description).join('\n\n') };
-    const solution = await validatedStage<StoryData['solution']>(runtime, 'solution', 'solution', prompt(`${BASE} Dossier riservato all'organizzatore: culprits contiene il nome dell'unico colpevole. Movente 120–200 parole, metodo how 120–200, backstory 200–300. deductionChain: riprendi esattamente il numero di passaggi nella deduzione canonica, circa 45 parole per passaggio. Cita gli ID degli indizi associati nel contesto.`, solutionContext, {}), solutionSchema, v => validateSolution(v, plan), solutionContext);
+    const solution = await validatedStage<StoryData['solution']>(runtime, 'solution', 'solution', prompt(`${BASE} Dossier riservato all'organizzatore: culprits contiene il nome dell'unico colpevole. Movente e metodo: circa 70 parole ciascuno. Retroscena: circa 110 parole. deductionChain: riprendi esattamente il numero di passaggi nella deduzione canonica, circa 20 parole per passaggio. Cita gli ID degli indizi associati nel contesto.`, solutionContext, {}), solutionSchema, v => validateSolution(v, plan), solutionContext);
     const characters: Character[] = [], evidence: EvidenceClue[] = [], tasks: Array<() => Promise<void>> = [];
     let completed = 0;
     const cardBatchSize = playerCount > 8 ? 1 : 2;
     for (let i = 0; i < plan.cast.length; i += cardBatchSize) {
       const selected = plan.cast.slice(i, i + cardBatchSize), key = `characters:${selected.map(c => c.id).join(',')}`;
-      const context = { cast: commonContext.cast.map(({ id, name, publicRole }) => ({ id, name, publicRole })), culpritId: plan.culpritId, title: plan.title, selectedClues: plan.clues.filter(clue => selected.some(c => c.id === clue.recipientId)) };
+      const context = { cast: commonContext.cast.map(({ id, name }) => ({ id, name })), culpritId: plan.culpritId, title: plan.title, selectedClues: plan.clues.filter(clue => selected.some(c => c.id === clue.recipientId)) };
       tasks.push(async () => {
-        const batch = await validatedStage<{ characters: Character[] }>(runtime, key, 'character_batch', prompt(`${BASE} Genera solo i personaggi selezionati. isCulprit deriva dall'ID canonico. initialDescription pubblica 100–140 parole; relationships private 180–260; secretsAndMotives 180–260; ogni round 150–190 parole. Ogni round include esattamente le etichette Fatti che conosci:, Cosa puoi rivelare:, Obiettivo concreto:, Informazione nuova:. L'obiettivo nomina un altro personaggio e un'azione realizzabile al tavolo. Le conoscenze seguono knowledgeByRound. opinionsOnOthers: una opinione distinta di 45–65 parole per ciascun altro partecipante del cast, con nomi esatti.`, context, { selected }), characterSchema, v => validateCharacters(v, selected, plan), { ...context, selected }, undefined, v => normalizeCharacters(v, selected, plan));
+        const batch = await validatedStage<{ characters: Character[] }>(runtime, key, 'character_batch', prompt(`${BASE} Genera solo i personaggi selezionati. isCulprit deriva dall'ID canonico. initialDescription pubblica circa 65 parole; relationships e secretsAndMotives circa 80 parole ciascuno. Ogni round circa 70 parole con una frase concreta per ciascuna delle quattro sezioni. Evita di ripetere indizi e obiettivi dei round precedenti. Ogni round include esattamente le etichette Fatti che conosci:, Cosa puoi rivelare:, Obiettivo concreto:, Informazione nuova:. L'obiettivo nomina un altro personaggio e un'azione realizzabile al tavolo. Le conoscenze seguono knowledgeByRound. opinionsOnOthers: una opinione distinta di circa 16 parole per ciascun altro partecipante del cast, con nomi esatti.`, context, { selected }), characterSchema, v => validateCharacters(v, selected, plan), { ...context, selected }, undefined, v => normalizeCharacters(v, selected, plan));
         characters.push(...batch.characters); completed += selected.length;
         runtime.progress('character_batch', 'Schede personaggio conservate.', completed);
       });
@@ -244,7 +244,7 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
       const selected = plan.clues.slice(i, i + 4), key = `evidence:${selected.map(c => c.id).join(',')}`;
       const context = { cast: commonContext.cast.map(({ id, name }) => ({ id, name })), title: plan.title };
       tasks.push(async () => {
-        const batch = await validatedStage<{ evidence: EvidenceClue[] }>(runtime, key, 'evidence_batch', prompt(`${BASE} Genera solo gli indizi selezionati, preservando ID, round, type e destinatario (nome dal cast). content 40–55 parole; solutionLink 15–45 parole spiega quale fatto dimostra; organizerNote riservata 10–45 parole. Non rivelare note o soluzione nel testo distribuibile.`, context, { selected }), evidenceSchema, v => validateEvidence(v, selected, plan), { ...context, selected }, undefined, v => v && Array.isArray(v.evidence) ? { evidence: uniqueExpected(v.evidence, selected.map(c => c.id), c => c?.id) } : v);
+        const batch = await validatedStage<{ evidence: EvidenceClue[] }>(runtime, key, 'evidence_batch', prompt(`${BASE} Genera solo gli indizi selezionati, preservando ID, round, type e destinatario (nome dal cast). content circa 27 parole con un fatto verificabile; solutionLink circa 16 parole spiega cosa dimostra; organizerNote riservata circa 12 parole. Non rivelare note o soluzione nel testo distribuibile.`, context, { selected }), evidenceSchema, v => validateEvidence(v, selected, plan), { ...context, selected }, undefined, v => v && Array.isArray(v.evidence) ? { evidence: uniqueExpected(v.evidence, selected.map(c => c.id), c => c?.id) } : v);
         evidence.push(...batch.evidence);
         runtime.progress('evidence_batch', 'Indizi conservati.', completed);
       });

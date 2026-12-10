@@ -39,7 +39,7 @@ function repairOriginal({data,result,bible,schema}) {
   const clues=bible.characterPlans.flatMap(c=>c.cluePlan.map(cl=>({...cl,recipients:[c.name]})));
   const target=schema.properties.value;
   if(data.code==='missing_character') result.value=card(target.properties.name.enum[0]);
-  else if(data.code==='missing_opinion') result.value={characterName:target.properties.characterName.enum[0],opinion:Array(45).fill('giudizio').join(' ')};
+  else if(data.code==='missing_opinion') result.value={characterName:target.properties.characterName.enum[0],opinion:Array(16).fill('giudizio').join(' ')};
   else if(data.code==='missing_public_profile') {const name=target.properties.characterName.enum[0];result.value={characterName:name,description:bible.commonDocument.characterOverviews.split('\n\n')[names.indexOf(name)]};}
   else if(data.code==='missing_clue') result.value=clues.find(c=>c.id===target.properties.id.enum[0]);
   else {
@@ -249,7 +249,7 @@ test('a short round repair includes the missing section and length requirements 
   const { calls } = await run(4, args => {
     if (args.phase === 'character_batch' && args.data.selected[0].id === 'c0') args.result.characters[0].round1Info = 'Breve';
     if (args.phase === 'field_repair') {
-      assert.match(args.data.message, /150–190 parole/);
+      assert.match(args.data.message, /55–190 parole/);
       assert.match(args.data.message, /Obiettivo concreto/);
       repairOriginal(args);
     }

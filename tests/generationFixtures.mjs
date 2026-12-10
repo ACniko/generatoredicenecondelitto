@@ -4,16 +4,16 @@ export const makeBible = (playerCount) => {
     title: 'Il segreto della villa',
     victimName: 'Alberto Neri',
     commonDocument: {
-      introduction: Array.from({ length: 30 }, (_, i) => `Introduzione della villa e del delitto ${i + 1}.`).join(' '),
-      crimeSceneMapDescription: Array.from({ length: 30 }, (_, i) => `Descrizione verificabile della scena e degli ambienti ${i + 1}.`).join(' '),
-      characterOverviews: names.map((name) => `${name}: ${Array.from({ length: 10 }, (_, i) => `ruolo pubblico relazione villa ${i + 1}.`).join(' ')}`).join('\n\n')
+      introduction: Array.from({ length: 15 }, (_, i) => `Introduzione della villa e del delitto ${i + 1}.`).join(' '),
+      crimeSceneMapDescription: Array.from({ length: 15 }, (_, i) => `Descrizione verificabile della scena e degli ambienti ${i + 1}.`).join(' '),
+      characterOverviews: names.map((name) => `${name}: ${Array.from({ length: 5 }, (_, i) => `ruolo pubblico relazione villa ${i + 1}.`).join(' ')}`).join('\n\n')
     },
     solution: {
       culprits: [names[0]],
-      motive: Array.from({ length: 20 }, (_, i) => `Movente documentale credibile e personale ${i + 1}.`).join(' '),
-      how: Array.from({ length: 20 }, (_, i) => `Metodo verificabile coerente con la scena e la cronologia ${i + 1}.`).join(' '),
-      backstory: Array.from({ length: 25 }, (_, i) => `Retroscena dei rapporti tra gli ospiti e la vittima ${i + 1}.`).join(' '),
-      deductionChain: [1, 2, 3, 4].map((step) => Array.from({ length: 3 }, (_, i) => `Passaggio deduttivo ${step} collega una prova concreta alla cronologia ${i + 1}.`).join(' '))
+      motive: Array.from({ length: 10 }, (_, i) => `Movente documentale credibile e personale ${i + 1}.`).join(' '),
+      how: Array.from({ length: 10 }, (_, i) => `Metodo verificabile coerente con la scena e la cronologia ${i + 1}.`).join(' '),
+      backstory: Array.from({ length: 11 }, (_, i) => `Retroscena dei rapporti tra gli ospiti e la vittima ${i + 1}.`).join(' '),
+      deductionChain: [1, 2, 3, 4].map((step) => Array.from({ length: 2 }, (_, i) => `Passaggio deduttivo ${step} collega una prova concreta alla cronologia ${i + 1}.`).join(' '))
     },
     timeline: [
       { id: 't1', time: '20:00', location: 'sala da pranzo', event: 'Gli ospiti arrivano per la cena.', characters: names.slice(0, 3) },
@@ -34,7 +34,7 @@ export const makeBible = (playerCount) => {
         title: `Prova del round ${round}`,
         round,
         type: index === round ? 'decisive' : index === 0 && round === 1 ? 'corroborating' : 'red-herring',
-        content: 'Un documento originale colloca il registro nella biblioteca alle ventuno. Il segno d inchiostro coincide con la copia trovata vicino al calice. Confrontando le due date, gli ospiti possono verificare chi ha avuto accesso al mobile e quale alibi non coincide con gli orari annotati.',
+        content: 'Il registro colloca il documento originale nella biblioteca alle ventuno. L’inchiostro coincide con quello della copia vicino al calice. I due orari permettono di controllare l’alibi.',
         solutionLink: 'Questa prova collega l’orario del registro alla finestra del delitto e consente di dedurre chi poteva accedere alla biblioteca senza lasciare una traccia coerente.',
         organizerNote: 'Questa nota è riservata all’organizzatore e contiene il significato della prova.'
       }))
@@ -47,13 +47,13 @@ export const makeCharacter = (name, allNames) => {
   return {
     name,
     isCulprit: false,
-    initialDescription: text('personalità', 105),
-    relationships: text('relazione', 185),
-    round1Info: `Fatti che conosci: ${text('rivelazione', 150)} Cosa puoi rivelare: ${text('brindisi', 4)} Obiettivo concreto: parla con ${allNames.find((other) => other !== name)} e chiedi dell alibi. Informazione nuova: ${text('registro', 10)}`,
-    round2Info: `Fatti che conosci: ${text('confronto', 150)} Cosa puoi rivelare: ${text('biblioteca', 4)} Obiettivo concreto: confronta con ${allNames.find((other) => other !== name)} gli orari. Informazione nuova: ${text('chiave', 10)}`,
-    round3Info: `Fatti che conosci: ${text('deduzione', 150)} Cosa puoi rivelare: ${text('calice', 4)} Obiettivo concreto: chiedi a ${allNames.find((other) => other !== name)} di spiegare la contraddizione. Informazione nuova: ${text('prova', 10)}`,
-    secretsAndMotives: text('movente', 185),
-    opinionsOnOthers: allNames.filter((other) => other !== name).map((characterName) => ({ characterName, opinion: text('giudizio', 45) }))
+    initialDescription: text('personalità', 65),
+    relationships: text('relazione', 75),
+    round1Info: `Fatti che conosci: ${text('rivelazione', 45)} Cosa puoi rivelare: ${text('brindisi', 4)} Obiettivo concreto: parla con ${allNames.find((other) => other !== name)} e chiedi dell alibi. Informazione nuova: ${text('registro', 10)}`,
+    round2Info: `Fatti che conosci: ${text('confronto', 45)} Cosa puoi rivelare: ${text('biblioteca', 4)} Obiettivo concreto: confronta con ${allNames.find((other) => other !== name)} gli orari. Informazione nuova: ${text('chiave', 10)}`,
+    round3Info: `Fatti che conosci: ${text('deduzione', 45)} Cosa puoi rivelare: ${text('calice', 4)} Obiettivo concreto: chiedi a ${allNames.find((other) => other !== name)} di spiegare la contraddizione. Informazione nuova: ${text('prova', 10)}`,
+    secretsAndMotives: text('movente', 75),
+    opinionsOnOthers: allNames.filter((other) => other !== name).map((characterName) => ({ characterName, opinion: text('giudizio', 16) }))
   };
 };
 
