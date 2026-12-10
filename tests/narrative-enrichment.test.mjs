@@ -23,3 +23,13 @@ test('rejects invented incident details and retains the original named opinions'
   const result = applyNarrative(story, { cards: { p0: { profile: fake, opinions: { p1: fake } } } });
   assert.equal(result,story);
 });
+
+test('drops prose addressed to the wrong character without discarding valid role notes', () => {
+  const story = generateVerifiedMystery(5, 'Festival delle lanterne', 10);
+  const [owner, other] = story.characters;
+  const wrong = `Tu, ${other.name.split(' ')[0]}, cerca una persona con cui parlare in disparte. Inizia con una domanda aperta e ascolta con molta calma la risposta.`;
+  const valid = 'Prenditi il tempo di ascoltare con calma e usa domande aperte per portare nella conversazione chi sta ancora ai margini.';
+  const result = applyNarrative(story, { cards: { p0: { relationships: wrong, privateNotes: valid } } });
+  assert.equal(result.characters[0].relationships, owner.relationships);
+  assert.match(result.characters[0].secretsAndMotives, /Prenditi il tempo/u);
+});
