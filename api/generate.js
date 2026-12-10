@@ -111,8 +111,10 @@ export default async function handler(req, res, dependencies = {}) {
     try {
       result = await client.chat.completions.create(request);
     } catch (primaryError) {
-      if (process.env.VERCEL_ENV !== 'preview' || !explicitPhase || !isTokenRateLimitError(primaryError)) throw primaryError;
-      const fallbackModel = 'qwen/qwen3.8-27b';
+      const isNarrative = phase === 'narrative_enrichment';
+      const previewFallback = explicitPhase && process.env.VERCEL_ENV === 'preview';
+      if ((!isNarrative && !previewFallback) || !isTokenRateLimitError(primaryError)) throw primaryError;
+      const fallbackModel = isNarrative ? allowedModels[1] : 'qwen/qwen3.8-27b';
       const fallbackBudget = Math.min(maxCompletionTokens, 16384);
       console.info('AI fallback', { phase, previousModel: model, model: fallbackModel, status: 429 });
       try {
