@@ -245,3 +245,14 @@ test('a recovered card is kept when only one of its text fields needs repair', a
   assert.deepEqual(repairs[1].data.path, ['characters', 1, 'initialDescription']);
   assert.equal(story.characters.length, 4);
 });
+test('a short round repair includes the missing section and length requirements together', async () => {
+  const { calls } = await run(4, args => {
+    if (args.phase === 'character_batch' && args.data.selected[0].id === 'c0') args.result.characters[0].round1Info = 'Breve';
+    if (args.phase === 'field_repair') {
+      assert.match(args.data.message, /150–190 parole/);
+      assert.match(args.data.message, /Obiettivo concreto/);
+      repairOriginal(args);
+    }
+  });
+  assert.equal(calls.filter(call => call.phase === 'field_repair').length, 1);
+});

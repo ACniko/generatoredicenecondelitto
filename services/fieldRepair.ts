@@ -66,8 +66,14 @@ export async function validatedStage<T>(runtime: GenerationRuntime, key: string,
       return issue.code === 'structure' && pending?.code.startsWith('missing_') ? pending : issue;
     });
     if (!issues.length) { runtime.saveStage(key, draft, true); return draft; }
-    const batch: ValidationIssue[] = [];
+    const byPath = new Map<string, ValidationIssue>();
     for (const issue of issues) {
+      const key = keyOf(issue);
+      const existing = byPath.get(key);
+      byPath.set(key, existing ? { ...existing, message: existing.message + ' ' + issue.message } : issue);
+    }
+    const batch: ValidationIssue[] = [];
+    for (const issue of byPath.values()) {
       if (batch.length === 4) break;
       // Long prose corrections compete for the same completion budget.
       if (issue.code === 'word_count' && batch.some(other => other.code === 'word_count')) continue;
