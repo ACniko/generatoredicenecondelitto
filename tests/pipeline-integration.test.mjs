@@ -18,11 +18,12 @@ function provider(count, { pauseCharacters = false, rejectVerification = false }
     let value;
     switch (phase) {
       case 'canonical_plan': value = canonical; break;
+      case 'canonical_clues': value = { clues: input.slots.map(slot => canonical.clues.find(clue => clue.id === slot.id)) }; break;
       case 'common_document': value = bible.commonDocument; break;
       case 'solution': value = bible.solution; break;
       case 'evidence_batch': value = { evidence: input.selected.map(selected => {
         const clue = bible.characterPlans.flatMap(c => c.cluePlan).find(clue => clue.id === selected.id);
-        return { ...clue, recipients: [canonical.cast.find(c => c.id === selected.recipientId).name] };
+        return { ...clue, type: selected.type, recipients: [canonical.cast.find(c => c.id === selected.recipientId).name] };
       }) }; break;
       case 'character_batch': value = { characters: input.selected.map(selected => ({
         ...makeCharacter(selected.name, canonical.cast.map(c => c.name)), isCulprit: selected.id === canonical.culpritId,
@@ -34,14 +35,14 @@ function provider(count, { pauseCharacters = false, rejectVerification = false }
   } };
 }
 
-test('real runtime and pipeline complete 5, 8 and 12 guests and retain measured API usage', async () => {
+test('real runtime and pipeline complete 4, 5 and 12 guests and retain measured API usage', async () => {
   const original = globalThis.fetch;
   try {
-    for (const count of [5, 8, 12]) {
+    for (const count of [4, 5, 12]) {
       const mock = provider(count);
       globalThis.fetch = mock.fetch;
       let checkpoint;
-      const story = await generateMurderMysteryStory(count, 'Villa Vittoriana', { onCheckpoint(value) { checkpoint = value; } });
+      const story = await generateMurderMysteryStory(count, 'Una villa vittoriana durante un concorso di pasticceria', { onCheckpoint(value) { checkpoint = value; } });
       assert.equal(story.characters.length, count);
       assert.equal(story.evidence.length, count * 3);
       assert.equal(checkpoint.status, 'complete');
@@ -51,7 +52,7 @@ test('real runtime and pipeline complete 5, 8 and 12 guests and retain measured 
       assert.ok(checkpoint.metrics.every(metric => metric.totalTokens === 300));
       assert.ok(mock.calls.some(call => call.endpoint === '/api/verify'));
       const calls = mock.calls.length;
-      await generateMurderMysteryStory(count, 'Villa Vittoriana', { checkpoint });
+      await generateMurderMysteryStory(count, 'Una villa vittoriana durante un concorso di pasticceria', { checkpoint });
       assert.equal(mock.calls.length, calls, 'completed restore must make no requests');
     }
   } finally { globalThis.fetch = original; }

@@ -3,11 +3,11 @@ import Groq from 'groq-sdk';
 export const config = { maxDuration: 300 };
 
 const phasePolicies = {
-  canonical_plan: [32768], common_document: [8192], solution: [8192],
-  evidence_batch: [4096, 4], character_batch: [16384, 2], field_repair: [8192, 4],
+  canonical_plan: [8192], canonical_clues: [2048, 4], common_document: [4096], solution: [3072],
+  evidence_batch: [4096, 4], character_batch: [5120, 2], field_repair: [4096, 4],
   story_verification: [8192], themes: [4096],
 };
-const prosePhases = new Set(['common_document', 'solution', 'evidence_batch', 'character_batch', 'field_repair']);
+const prosePhases = new Set(['canonical_clues', 'common_document', 'solution', 'evidence_batch', 'character_batch', 'field_repair']);
 
 function requestMetadata(result, phase, status, startedAt) {
   const usage = result?.usage;
@@ -76,14 +76,14 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(400).json({ error: 'Fase di generazione non valida.' });
   }
   const phase = explicitPhase ? body.phase : 'legacy';
-  const requiredModel = phase === 'themes' ? allowedModels[0] : allowedModels[1];
-  if (explicitPhase && body.model !== undefined && body.model !== requiredModel) {
+  const requiredModel = phase === 'themes' || prosePhases.has(phase) ? allowedModels[0] : allowedModels[1];
+  if (explicitPhase && body.model !== undefined && body.model !== requiredModel &&
+      !(prosePhases.has(phase) && body.model === allowedModels[1])) {
     return res.status(400).json({ error: 'Modello non valido per questa fase.' });
   }
   const model = explicitPhase ? requiredModel : allowedModels.includes(body.model) ? body.model : requiredModel;
   const policy = phasePolicies[phase];
-  const reasoningEffort = model === allowedModels[0] ? 'low'
-    : process.env.AI_PROSE_REASONING_EFFORT === 'low' && prosePhases.has(phase) ? 'low' : 'medium';
+  const reasoningEffort = phase === 'legacy' && model === allowedModels[1] ? 'medium' : 'low';
   const maxCompletionTokens = model === allowedModels[1] && process.env.AI_PHASE_BUDGETS === 'legacy'
     ? 65536 : policy?.[0] ?? (model === allowedModels[0] ? 4096 : 65536);
   if (policy?.[1] && body.batchSize !== undefined && (!Number.isInteger(body.batchSize) || body.batchSize < 1 || body.batchSize > policy[1])) {

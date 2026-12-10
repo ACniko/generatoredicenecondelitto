@@ -38,11 +38,12 @@ export function createGenerationRuntime(playerCount: number, theme: string, opti
     const strictSchema = clone(schema);
     const strict = (node: any) => { if (!node || typeof node !== 'object') return; if (node.type === 'object') node.additionalProperties = false; Object.values(node).forEach(value => { if (Array.isArray(value)) value.forEach(strict); else if (value && typeof value === 'object') strict(value); }); };
     strict(strictSchema);
+    let quotaRetries = 0;
     for (let attempt = 0; attempt < 3; attempt++) {
       await acquire();
       const started = Date.now(); const metric: RequestMetric = { phase, elapsedMs: 0, status: 0 };
       try {
-        const response = await fetch(endpoint, { method: 'POST', signal: options.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, phase, model: 'openai/gpt-oss-120b', temperature, response_format: { type: 'json_schema', json_schema: { name: phase, strict: true, schema: strictSchema } } }) });
+        const response = await fetch(endpoint, { method: 'POST', signal: options.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, phase, temperature, response_format: { type: 'json_schema', json_schema: { name: phase, strict: true, schema: strictSchema } } }) });
         metric.status = response.status;
         let result: any;
         try { result = await response.json(); } catch { if (response.status !== 502) throw new Error('Risposta del servizio AI non leggibile.'); result = {}; }
@@ -58,7 +59,7 @@ export function createGenerationRuntime(playerCount: number, theme: string, opti
           const header = response.headers.get('Retry-After'); const seconds = header ? Number(header) : Number(result.retryAfterSeconds ?? 15);
           const target = header && !Number.isFinite(seconds) ? Date.parse(header) : Date.now() + (Number.isFinite(seconds) ? Math.max(1, seconds) : 15) * 1000;
           cp.retryAt = Math.max(cp.retryAt ?? 0, Number.isFinite(target) ? target : Date.now() + 15000); cp.concurrency = 1;
-          cp.status = cp.retryAt - Date.now() > 120000 || attempt === 2 ? 'paused' : 'waiting'; progress(phase, 'Limite temporaneo: i progressi sono salvati.'); wake();
+          cp.status = cp.retryAt - Date.now() > 120000 || quotaRetries++ >= 1 || attempt === 2 ? 'paused' : 'waiting'; progress(phase, 'Limite temporaneo: i progressi sono salvati.'); wake();
           if (cp.status === 'paused') throw new GenerationPausedError(cp.retryAt);
           continue;
         }

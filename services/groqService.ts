@@ -2,8 +2,8 @@
 import type { Character, EvidenceClue, StoryData } from '../types';
 import { auditStoryQuality, STORY_CONTENT_LIMITS as L } from './storyQuality';
 import { createGenerationRuntime } from './generationRuntime';
-import type { GenerationOptions } from './generationTypes';
-import { canonicalSchema, CANONICAL_INSTRUCTIONS, validateCanonical, type CanonicalPlan, type CanonicalCharacter } from './canonicalPlan';
+import type { GenerationOptions, GenerationRuntime } from './generationTypes';
+import { canonicalSchema, CANONICAL_INSTRUCTIONS, outlineSchema, validateOutline, validateCanonical, type CanonicalOutline, type CanonicalPlan, type CanonicalCharacter } from './canonicalPlan';
 import { arraySchema, objectSchema, stringSchema, structure, lengthIssue, validatedStage, type ValidationIssue, type Path, type Schema } from './fieldRepair';
 import { characterSchema, clueSchema, verificationSchema } from './generationSchemas';
 
@@ -125,17 +125,65 @@ function validateEvidence(value: { evidence: EvidenceClue[] }, selected: Canonic
   return issues;
 }
 
-/** Finish already active siblings before propagating a failure; never dequeue after it. */
-async function runRenderTasks(tasks: Array<() => Promise<void>>): Promise<void> {
-  let next = 0, failed = false, error: unknown;
-  const worker = async () => {
-    while (!failed && next < tasks.length) {
-      const task = tasks[next++];
-      try { await task(); } catch (cause) { if (!failed) error = cause; failed = true; }
+type CanonicalClue = CanonicalPlan['clues'][number];
+type ClueText = Pick<CanonicalClue, 'id' | 'fact' | 'deduction'>;
+const clueTextSchema = objectSchema({ id: stringSchema, fact: stringSchema, deduction: stringSchema });
+const clueBatchSchema = objectSchema({ clues: arraySchema(clueTextSchema) });
+
+async function generateCanonicalPlan(runtime: GenerationRuntime, playerCount: number, theme: string): Promise<CanonicalPlan> {
+  const old = runtime.getStage<CanonicalPlan>('canonical_plan');
+  const input = { playerCount, theme };
+  if (old?.value?.clues?.length === playerCount * 3 && !runtime.getStage('canonical_outline')) {
+    return validatedStage(runtime, 'canonical_plan', 'canonical_plan', '', canonicalSchema,
+      (plan: CanonicalPlan) => validateCanonical(plan, playerCount), input,
+      (path, plan) => runtime.invalidateStages(dependentStages(Object.keys(runtime.checkpoint.stages), path, plan)));
+  }
+  const outline = await validatedStage(runtime, 'canonical_outline', 'canonical_plan',
+    prompt(CANONICAL_INSTRUCTIONS, {}, input), outlineSchema,
+    (value: CanonicalOutline) => validateOutline(value, playerCount), input,
+    () => runtime.invalidateStages(Object.keys(runtime.checkpoint.stages).filter(key => key !== 'canonical_outline')));
+
+  const innocentIds = outline.cast.filter(character => character.id !== outline.culpritId).map(character => character.id);
+  const slots = outline.cast.flatMap((character, index) => ([1, 2, 3] as const).map(round => ({
+    id: 'clue-' + index + '-' + round,
+    recipientId: character.id,
+    round,
+    type: (character.id === innocentIds[round - 1] ? 'decisive' : round === 2 ? 'red-herring' : 'corroborating') as CanonicalClue['type'],
+  })));
+  const decisiveSlots = slots.filter(slot => slot.type === 'decisive').sort((a, b) => a.round - b.round);
+  const deduction = outline.deduction.map(({ fact }, index, steps) => ({
+    fact,
+    clueIds: [decisiveSlots[Math.floor(index * decisiveSlots.length / steps.length)].id],
+  }));
+  runtime.progress('canonical_clues', 'Preparazione degli indizi per i tre round.');
+  const clues: CanonicalClue[] = [];
+  for (let offset = 0; offset < slots.length; offset += 4) {
+    const group = slots.slice(offset, offset + 4);
+    const context = {
+      cast: outline.cast.map(({ id, name }) => ({ id, name })),
+      recipients: outline.cast.filter(character => group.some(slot => slot.recipientId === character.id)),
+      timeline: outline.timeline, culpritId: outline.culpritId, victim: outline.victim,
+      motive: outline.motive, method: outline.method, deduction,
+    };
+    const batch = await validatedStage(runtime, 'canonical-clues:' + group.map(slot => slot.id).join(','), 'canonical_clues',
+      prompt('Per ciascuno slot scrivi una prova osservabile e la sua deduzione in italiano, una frase breve per campo. Usa gli ID esatti. Gli indizi decisivi dimostrano i passi collegati al proprio ID, senza spoiler anticipati. I depistaggi devono poter essere scartati. Conserva cronologia e conoscenze dei destinatari.', context, { slots: group }),
+      clueBatchSchema, (value: { clues: ClueText[] }) => {
+        const issues = structure(value, clueBatchSchema);
+        if (issues.length) return issues;
+        return group.filter(slot => !value.clues.some(clue => clue.id === slot.id)).map((slot, index) =>
+          issue(['clues', value.clues.length + index], 'missing_canonical_clue',
+            'Genera solo la prova per questo slot: ' + JSON.stringify(slot),
+            objectSchema({ ...clueTextSchema.properties, id: { type: 'string', enum: [slot.id] } })));
+      }, { ...context, slots: group }, undefined, value =>
+        value && Array.isArray(value.clues) ? { clues: uniqueExpected(value.clues, group.map(slot => slot.id), clue => clue?.id) } : value);
+    for (const slot of group) {
+      const { fact, deduction: inference } = batch.clues.find(clue => clue.id === slot.id)!;
+      clues.push({ ...slot, fact, deduction: inference });
     }
-  };
-  await Promise.all([worker(), worker()]);
-  if (failed) throw error;
+  }
+  const plan = { ...outline, clues, deduction };
+  runtime.saveStage('canonical_plan', plan, true);
+  return plan;
 }
 
 export async function generateMurderMysteryStory(playerCount: number, theme: string, options: GenerationOptions = {}): Promise<StoryData> {
@@ -144,7 +192,7 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
   const runtime = createGenerationRuntime(playerCount, theme.trim(), options);
   try {
     runtime.progress('canonical_plan', 'Progettazione dei fatti e della cronologia.');
-    const plan = await validatedStage<CanonicalPlan>(runtime, 'canonical_plan', 'canonical_plan', prompt(CANONICAL_INSTRUCTIONS, {}, { playerCount, theme: theme.trim() }), canonicalSchema, p => validateCanonical(p, playerCount), { playerCount, theme }, (path, value) => runtime.invalidateStages(dependentStages(Object.keys(runtime.checkpoint.stages), path, value)));
+    const plan = await generateCanonicalPlan(runtime, playerCount, theme.trim());
     const commonContext = publicContext(plan), solutionContext = { ...privateContext(plan), clues: plan.clues, castFacts: plan.cast.map(c => ({ id: c.id, truth: c.truth, alibi: c.alibi })) };
     runtime.progress('common_document', 'Scrittura del documento comune e della soluzione.');
     const commonDraft = await validatedStage<CommonDraft>(runtime, 'common_document', 'common_document', prompt(`${BASE} Introduzione 200–350 parole; scena del crimine 200–350 parole con luoghi, accessi e oggetti coerenti. characterOverviews: un paragrafo pubblico per partecipante, 45–70 parole, separati da righe vuote, con nomi esatti.`, commonContext, {}), commonSchema, v => validateCommon(v, plan), commonContext, undefined, v => normalizeCommon(v, plan));
@@ -152,9 +200,10 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
     const solution = await validatedStage<StoryData['solution']>(runtime, 'solution', 'solution', prompt(`${BASE} Dossier riservato all'organizzatore: culprits contiene il nome dell'unico colpevole. Movente 120–200 parole, metodo how 120–200, backstory 200–300. deductionChain 4–6 passaggi di 25–80 parole sostenuti dagli indizi citati.`, solutionContext, {}), solutionSchema, v => validateSolution(v, plan), solutionContext);
     const characters: Character[] = [], evidence: EvidenceClue[] = [], tasks: Array<() => Promise<void>> = [];
     let completed = 0;
-    for (let i = 0; i < plan.cast.length; i += 2) {
-      const selected = plan.cast.slice(i, i + 2), key = `characters:${selected.map(c => c.id).join(',')}`;
-      const context = { ...privateContext(plan), selectedClues: plan.clues.filter(clue => selected.some(c => c.id === clue.recipientId)) };
+    const cardBatchSize = playerCount > 8 ? 1 : 2;
+    for (let i = 0; i < plan.cast.length; i += cardBatchSize) {
+      const selected = plan.cast.slice(i, i + cardBatchSize), key = `characters:${selected.map(c => c.id).join(',')}`;
+      const context = { cast: commonContext.cast.map(({ id, name, publicRole }) => ({ id, name, publicRole })), culpritId: plan.culpritId, title: plan.title, selectedClues: plan.clues.filter(clue => selected.some(c => c.id === clue.recipientId)) };
       tasks.push(async () => {
         const batch = await validatedStage<{ characters: Character[] }>(runtime, key, 'character_batch', prompt(`${BASE} Genera solo i personaggi selezionati. isCulprit deriva dall'ID canonico. initialDescription pubblica 100–140 parole; relationships private 180–260; secretsAndMotives 180–260; ogni round 150–190 parole. Ogni round include esattamente le etichette Fatti che conosci:, Cosa puoi rivelare:, Obiettivo concreto:, Informazione nuova:. L'obiettivo nomina un altro personaggio e un'azione realizzabile al tavolo. Le conoscenze seguono knowledgeByRound. opinionsOnOthers: una opinione distinta di 45–65 parole per ciascun altro partecipante del cast, con nomi esatti.`, context, { selected }), characterSchema, v => validateCharacters(v, selected, plan), { ...context, selected }, undefined, v => normalizeCharacters(v, selected, plan));
         characters.push(...batch.characters); completed += selected.length;
@@ -163,14 +212,14 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
     }
     for (let i = 0; i < plan.clues.length; i += 4) {
       const selected = plan.clues.slice(i, i + 4), key = `evidence:${selected.map(c => c.id).join(',')}`;
-      const context = privateContext(plan);
+      const context = { cast: commonContext.cast.map(({ id, name }) => ({ id, name })), title: plan.title };
       tasks.push(async () => {
         const batch = await validatedStage<{ evidence: EvidenceClue[] }>(runtime, key, 'evidence_batch', prompt(`${BASE} Genera solo gli indizi selezionati, preservando ID, round, type e destinatario (nome dal cast). content 40–55 parole; solutionLink 15–45 parole spiega quale fatto dimostra; organizerNote riservata 10–45 parole. Non rivelare note o soluzione nel testo distribuibile.`, context, { selected }), evidenceSchema, v => validateEvidence(v, selected, plan), { ...context, selected }, undefined, v => v && Array.isArray(v.evidence) ? { evidence: uniqueExpected(v.evidence, selected.map(c => c.id), c => c?.id) } : v);
         evidence.push(...batch.evidence);
         runtime.progress('evidence_batch', 'Indizi conservati.', completed);
       });
     }
-    await runRenderTasks(tasks);
+    for (const task of tasks) await task();
     runtime.assertActive();
     let story: StoryData = { title: plan.title, commonDocument, solution, characters: plan.cast.map(c => characters.find(v => v.name === c.name)!), evidence: plan.clues.map(c => evidence.find(v => v.id === c.id)!) };
     const audit = auditStoryQuality(story, playerCount);
@@ -179,7 +228,7 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
     runtime.progress('story_verification', 'Verifica della storia completa.', completed);
     try {
       const stored = runtime.getStage<{ approved: boolean; summary: string; issues: string[]; warnings: string[] }>('story_verification');
-      const report = stored?.validated && !structure(stored.value, verificationSchema).length ? stored.value : await runtime.requestJson<{ approved: boolean; summary: string; issues: string[]; warnings: string[] }>(prompt(`Esamina questa storia completa come revisore indipendente. Confronta cronologia, alibi e orari, relazioni, round, indizi, destinatari, soluzione e deduzione. Controlla assenza di spoiler pubblici e nelle schede degli innocenti, deducibilità da indizi ottenibili, depistaggi spiegabili, coerenza dei nomi e rapporti. Non riscrivere la storia. approved=true solo senza contraddizioni sostanziali; issues bloccanti e warnings facoltative citano nomi e indizi.`, { timeline: plan.timeline, cast: commonContext.cast, victim: plan.victim }, { playerCount, story }), 'story_verification', verificationSchema, 0.1, '/api/verify');
+      const report = stored?.validated && !structure(stored.value, verificationSchema).length ? stored.value : await runtime.requestJson<{ approved: boolean; summary: string; issues: string[]; warnings: string[] }>(prompt(`Esamina questo piano e gli indizi come revisore indipendente. Confronta cronologia, alibi e orari, relazioni, round, indizi, destinatari, soluzione e deduzione. Controlla assenza di spoiler pubblici e nelle schede degli innocenti, deducibilità da indizi ottenibili, depistaggi spiegabili, coerenza dei nomi e rapporti. Non riscrivere la storia. approved=true solo senza contraddizioni sostanziali; issues bloccanti e warnings facoltative citano nomi e indizi.`, { timeline: plan.timeline, cast: commonContext.cast, victim: plan.victim }, { playerCount, culpritId: plan.culpritId, deduction: plan.deduction, publicFacts: plan.publicIntroductionFacts, clues: plan.clues, alibis: plan.cast.map(({ id, alibi }) => ({ id, alibi })) }), 'story_verification', verificationSchema, 0.1, '/api/verify');
       runtime.saveStage('story_verification', report, false);
       if (structure(report, verificationSchema).length) throw new Error('Rapporto di verifica incompleto.');
       runtime.saveStage('story_verification', report, true);

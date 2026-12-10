@@ -24,11 +24,12 @@ try {
         let value;
         if (phase === 'story_bible') value = bible;
         else if (phase === 'canonical_plan') value = plan;
+        else if (phase === 'canonical_clues') value = { clues: JSON.parse(request.prompt.split('\nINPUT:\n')[1]).slots.map(slot => plan.clues.find(clue => clue.id === slot.id)) };
         else if (phase === 'common_document') value = bible.commonDocument;
         else if (phase === 'solution') value = bible.solution;
         else if (phase === 'evidence_batch') {
           const input = JSON.parse(request.prompt.split('\nINPUT:\n')[1]);
-          value = { evidence: input.selected.map(c => ({ ...bible.characterPlans.flatMap(p => p.cluePlan).find(p => p.id === c.id), recipients: [plan.cast.find(p => p.id === c.recipientId).name] })) };
+          value = { evidence: input.selected.map(c => ({ ...bible.characterPlans.flatMap(p => p.cluePlan).find(p => p.id === c.id), type: c.type, recipients: [plan.cast.find(p => p.id === c.recipientId).name] })) };
         } else if (phase === 'character_batch') {
           const selected = index === 0 ? request.prompt.split('\n')[0].split('senza aggiungerne o ometterne: ')[1].split('.')[0].split(', ') : JSON.parse(request.prompt.split('\nINPUT:\n')[1]).selected.map(c => c.name);
           value = { characters: selected.map(name => ({ ...makeCharacter(name, names), isCulprit: name === names[0] })) };

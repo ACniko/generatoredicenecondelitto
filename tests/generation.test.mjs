@@ -121,12 +121,12 @@ test('structured-output validation failures are marked for a client retry', asyn
 });
 
 test('explicit phases enforce server caps and reasoning policy', async () => {
-  const caps = { canonical_plan: 32768, common_document: 8192, solution: 8192, evidence_batch: 4096, character_batch: 16384, field_repair: 8192, story_verification: 8192, themes: 4096 };
+  const caps = { canonical_plan: 8192, canonical_clues: 2048, common_document: 4096, solution: 3072, evidence_batch: 4096, character_batch: 5120, field_repair: 4096, story_verification: 8192, themes: 4096 };
   for (const [phase, cap] of Object.entries(caps)) {
     const { captured, response } = await callHandler({ prompt: 'Generate JSON', phase, max_completion_tokens: 999999, reasoning_effort: 'high' });
     assert.equal(captured.max_completion_tokens, cap);
-    assert.equal(captured.model, phase === 'themes' ? 'openai/gpt-oss-20b' : 'openai/gpt-oss-120b');
-    assert.equal(captured.reasoning_effort, phase === 'themes' ? 'low' : 'medium');
+    assert.equal(captured.model, ['canonical_plan', 'story_verification'].includes(phase) ? 'openai/gpt-oss-120b' : 'openai/gpt-oss-20b');
+    assert.equal(captured.reasoning_effort, 'low');
     assert.equal(response.body.metadata.phase, phase);
   }
 });
@@ -214,31 +214,31 @@ test('verification endpoint applies its phase budget and rejects other phases', 
   }
 });
 
-test('server experiments opt prose into low reasoning and support budget rollback', async () => {
+test('server uses the smaller prose model even for an older browser payload', async () => {
   const previousEffort = process.env.AI_PROSE_REASONING_EFFORT;
   const previousBudgets = process.env.AI_PHASE_BUDGETS;
   try {
     delete process.env.AI_PROSE_REASONING_EFFORT;
     delete process.env.AI_PHASE_BUDGETS;
-    assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'medium');
+    assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'low');
     process.env.AI_PROSE_REASONING_EFFORT = 'low';
     for (const phase of ['common_document', 'solution', 'evidence_batch', 'character_batch', 'field_repair']) {
       const { captured, response } = await callHandler({ prompt: 'JSON', phase });
       assert.equal(captured.reasoning_effort, 'low');
       assert.equal(response.body.metadata.reasoningEffort, 'low');
-      assert.equal(response.body.metadata.model, 'openai/gpt-oss-120b');
+      assert.equal(response.body.metadata.model, 'openai/gpt-oss-20b');
       assert.equal(response.body.metadata.maxCompletionTokens, captured.max_completion_tokens);
     }
     for (const phase of ['canonical_plan', 'story_verification']) {
-      assert.equal((await callHandler({ prompt: 'JSON', phase })).captured.reasoning_effort, 'medium');
+      assert.equal((await callHandler({ prompt: 'JSON', phase })).captured.reasoning_effort, 'low');
     }
     process.env.AI_PROSE_REASONING_EFFORT = 'high';
-    assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'medium');
+    assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'low');
     process.env.AI_PHASE_BUDGETS = 'legacy';
-    const rollback = await callHandler({ prompt: 'JSON', phase: 'evidence_batch' });
-    assert.equal(rollback.captured.max_completion_tokens, 65536);
+    const rollback = await callHandler({ prompt: 'JSON', phase: 'evidence_batch', model: 'openai/gpt-oss-120b' });
+    assert.equal(rollback.captured.max_completion_tokens, 4096);
     assert.equal(rollback.response.body.metadata.phase, 'evidence_batch');
-    assert.equal(rollback.captured.model, 'openai/gpt-oss-120b');
+    assert.equal(rollback.captured.model, 'openai/gpt-oss-20b');
     assert.equal((await callHandler({ prompt: 'JSON', phase: 'themes' })).captured.max_completion_tokens, 4096);
     process.env.AI_PHASE_BUDGETS = 'invalid';
     assert.equal((await callHandler({ prompt: 'JSON', phase: 'evidence_batch' })).captured.max_completion_tokens, 4096);

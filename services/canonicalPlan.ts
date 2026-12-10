@@ -21,9 +21,16 @@ export const canonicalSchema = object({
   clues: array(object({ id: text, recipientId: text, round, type: { type: 'string', enum: ['decisive', 'corroborating', 'red-herring'] }, fact: text, deduction: text })),
   deduction: array(object({ fact: text, clueIds: array(text) })),
 });
-export function validateCanonical(plan: CanonicalPlan, count: number): ValidationIssue[] {
-  const issues = structure(plan, canonicalSchema);
+const { clues: _clues, deduction: _deduction, ...outlineProperties } = canonicalSchema.properties;
+export const outlineSchema = object({ ...outlineProperties, deduction: array(object({ fact: text })) });
+export type CanonicalOutline = Omit<CanonicalPlan, 'clues' | 'deduction'> & { deduction: { fact: string }[] };
+export function validateOutline(outline: CanonicalOutline, count: number): ValidationIssue[] {
+  const issues = structure(outline, outlineSchema);
   if (issues.length) return issues;
+  return validateOutlineFacts(outline, count);
+}
+function validateOutlineFacts(plan: CanonicalOutline, count: number, deductionSchema = outlineSchema.properties.deduction): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
   const add = (path: Path, code: string, message: string, schema: Schema) => issues.push({ path, code, message, schema });
   const unique = (list: string[]) => new Set(list).size === list.length;
   const ids = plan.cast.map(c => c.id), names = plan.cast.map(c => c.name.trim().normalize('NFC').toLocaleLowerCase('it'));
@@ -46,6 +53,17 @@ export function validateCanonical(plan: CanonicalPlan, count: number): Validatio
     if (targets.length !== 3 || !unique(targets) || targets.some(id => id === c.id || !ids.includes(id))) add(['cast', i, 'relationships'], 'relationships', 'Tre relazioni distinte con altri ID del cast, fatti coerenti e specifici.', canonicalSchema.properties.cast.items.properties.relationships);
     if (c.knowledgeByRound.length !== 3 || !unique(c.knowledgeByRound.map(k => String(k.round))) || c.knowledgeByRound.some(k => !k.facts.length)) add(['cast', i, 'knowledgeByRound'], 'knowledge', 'Un insieme non vuoto di fatti conoscibili per ciascuno dei tre round.', canonicalSchema.properties.cast.items.properties.knowledgeByRound);
   });
+  if (plan.deduction.length < 4 || plan.deduction.length > 6) add(['deduction'], 'deduction_count', 'Servono 4–6 deduzioni osservabili.', deductionSchema);
+  return issues;
+}
+
+export function validateCanonical(plan: CanonicalPlan, count: number): ValidationIssue[] {
+  const issues = structure(plan, canonicalSchema);
+  if (issues.length) return issues;
+  issues.push(...validateOutlineFacts(plan, count, canonicalSchema.properties.deduction));
+  const add = (path: Path, code: string, message: string, schema: Schema) => issues.push({ path, code, message, schema });
+  const ids = plan.cast.map(character => character.id);
+  const unique = (values: string[]) => new Set(values).size === values.length;
   const clueIds = plan.clues.map(c => c.id);
   if (!unique(clueIds) || plan.clues.length !== count * 3) add(['clues'], 'clue_slots', `Esattamente ${count * 3} indizi con ID unici, uno per partecipante per round.`, canonicalSchema.properties.clues);
   plan.clues.forEach((clue, i) => {
@@ -54,11 +72,10 @@ export function validateCanonical(plan: CanonicalPlan, count: number): Validatio
   if (ids.some(id => [1, 2, 3].some(r => plan.clues.filter(c => c.recipientId === id && c.round === r).length !== 1))) add(['clues'], 'clue_slots', 'Un indizio per ogni coppia partecipante/round.', canonicalSchema.properties.clues);
   const decisive = plan.clues.filter(c => c.type === 'decisive');
   if (new Set(decisive.map(c => c.round)).size !== 3 || new Set(decisive.filter(c => c.recipientId !== plan.culpritId).map(c => c.recipientId)).size < 3 || !plan.clues.some(c => c.type === 'corroborating') || !plan.clues.some(c => c.type === 'red-herring')) add(['clues'], 'deducibility', 'Almeno tre indizi decisivi nei tre round ad almeno tre innocenti diversi, un corroborante e un depistaggio spiegabile.', canonicalSchema.properties.clues);
-  if (plan.deduction.length < 4 || plan.deduction.length > 6) add(['deduction'], 'deduction', 'Catena di 4–6 deduzioni sostenute da ID di indizi distribuibili.', canonicalSchema.properties.deduction);
   plan.deduction.forEach((step, i) => {
     if (!step.clueIds.length || step.clueIds.some(id => !clueIds.includes(id))) add(['deduction', i, 'clueIds'], 'reference', 'Cita almeno un ID di indizio esistente che sostiene questo passo.', array({ type: 'string', enum: clueIds }));
   });
   return issues;
 }
 
-export const CANONICAL_INSTRUCTIONS = `Progetta fatti canonici compatti per una cena con delitto italiana originale, non grafica, di 2–3 ore. Non scrivere dossier o prosa lunga: ogni fatto in una frase breve e precisa. Usa ID stabili c1… per i partecipanti, v1 per la vittima non giocante, t1… per gli eventi e p1… per gli indizi. Un solo colpevole. Ogni partecipante ha tre relazioni specifiche, alibi e conoscenze separate per round. Le conoscenze devono derivare da esperienza diretta o prove ricevute, senza onniscienza. Timeline HH:MM strettamente crescente con arrivi, ultimo avvistamento, finestra del delitto e scoperta. Un indizio privato per partecipante per round; almeno tre decisivi, nei tre round, distribuiti a tre innocenti diversi; aggiungi corroboranti e depistaggi spiegabili. La catena di 4–6 deduzioni deve citare gli ID degli indizi che dimostrano colpevole, movente e metodo. publicIntroductionFacts descrive occasione, vittima e scoperta senza spoiler. publicSceneFacts definisce pianta, accessi, posizioni, oggetti e osservazioni iniziali coerenti col metodo. publicFacts di ciascun personaggio contiene solo rapporti e fatti pubblicamente noti. Non inserire la soluzione nei fatti pubblici. Restituisci solo JSON.`;
+export const CANONICAL_INSTRUCTIONS = `Progetta fatti canonici compatti per una cena con delitto italiana originale, non grafica, di 2–3 ore. Non scrivere dossier o prosa lunga: ogni fatto in una frase breve e precisa. Usa ID stabili c1… per i partecipanti, v1 per la vittima non giocante, t1… per gli eventi. Un solo colpevole. Ogni partecipante ha tre relazioni specifiche, alibi e conoscenze separate per round. Le conoscenze devono derivare da esperienza diretta o prove ricevute, senza onniscienza. Timeline HH:MM strettamente crescente con arrivi, ultimo avvistamento, finestra del delitto e scoperta. Scrivi 4–6 deduzioni ordinate, ciascuna in una frase, che dimostrano colpevole, movente e metodo a partire da fatti osservabili. Gli indizi saranno creati in una fase successiva: non generarli né citare i loro ID. publicIntroductionFacts descrive occasione, vittima e scoperta senza spoiler. publicSceneFacts definisce pianta, accessi, posizioni, oggetti e osservazioni iniziali coerenti col metodo. publicFacts di ciascun personaggio contiene solo rapporti e fatti pubblicamente noti. Non inserire la soluzione nei fatti pubblici. Restituisci solo JSON.`;
