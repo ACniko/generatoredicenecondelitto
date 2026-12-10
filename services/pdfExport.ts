@@ -1,6 +1,7 @@
 export interface PdfBlock {
   type: 'title' | 'heading' | 'text';
   text: string;
+  breakBefore?: boolean;
 }
 
 export function textForPdf(value: string): string {
@@ -8,11 +9,12 @@ export function textForPdf(value: string): string {
     .replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...');
 }
 
-export function documentBlocks(element: HTMLElement, round?: number): PdfBlock[] {
+export function documentBlocks(element: HTMLElement, selection?: number | 'all'): PdfBlock[] {
   const blocks: PdfBlock[] = [];
   let documentTitle: string | undefined;
   const pages = Array.from(element.querySelectorAll<HTMLElement>('.pdf-page'))
-    .filter(page => round === undefined ? !page.dataset.round : Number(page.dataset.round) === round);
+    .filter(page => selection === 'all' ||
+      (selection === undefined ? !page.dataset.round : Number(page.dataset.round) === selection));
   for (const page of pages) {
     for (const node of page.querySelectorAll<HTMLElement>('h1, h2, h3, p, li')) {
       const text = textForPdf((node.textContent ?? '').trim());
@@ -21,7 +23,10 @@ export function documentBlocks(element: HTMLElement, round?: number): PdfBlock[]
         if (documentTitle === undefined) {
           documentTitle = text;
           blocks.push({ type: 'title', text });
-        } else if (text !== documentTitle) blocks.push({ type: 'heading', text });
+        } else if (text !== documentTitle) {
+          const startsRound = selection === 'all' && Boolean(page.dataset.round);
+          blocks.push({ type: startsRound ? 'title' : 'heading', text, breakBefore: startsRound });
+        }
       } else if (node.tagName === 'H2' || node.tagName === 'H3') {
         blocks.push({ type: 'heading', text });
       } else {
@@ -42,7 +47,8 @@ export async function makeTextPdf(blocks: PdfBlock[]) {
     text: { size: 11, step: 5.2, before: 0, after: 3.2 },
   };
   let y = top;
-  for (const { type, text } of blocks) {
+  for (const { type, text, breakBefore } of blocks) {
+    if (breakBefore && y !== top) { pdf.addPage(); y = top; }
     const { size, step, before, after } = style[type];
     pdf.setFont('helvetica', type === 'text' ? 'normal' : 'bold');
     pdf.setFontSize(size);

@@ -95,7 +95,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
   const solutionRef = useRef<HTMLDivElement>(null);
   const characterRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  const handleDownload = async (type: 'rules' | 'solution' | 'character' | 'common', index?: number, round?: number) => {
+  const handleDownload = async (type: 'rules' | 'solution' | 'character' | 'common', index?: number, selection?: number | 'all') => {
     let element: HTMLElement | null = null;
     let filename = '';
     if (type === 'rules') {
@@ -109,12 +109,13 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
       filename = 'Documento_Comune_Cena_Con_Delitto.pdf';
     } else if (type === 'character' && index !== undefined) {
       element = characterRefs.current[index];
-      filename = `Personaggio_${story.characters[index].name.trim().replace(/\s+/g, '_')}_${round ? 'Round_' + round : 'Inizio'}.pdf`;
+      const suffix = selection === 'all' ? 'Completo' : selection === undefined ? 'Inizio' : 'Round_' + selection;
+      filename = `Personaggio_${story.characters[index].name.trim().replace(/\s+/g, '_')}_${suffix}.pdf`;
     }
 
     if (!element || !filename) return;
     try {
-      const blocks = documentBlocks(element, round);
+      const blocks = documentBlocks(element, selection);
       if (!blocks.length) throw new Error('Documento vuoto.');
       const pdf = await makeTextPdf(blocks);
       pdf.save(filename);
@@ -154,7 +155,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
 
         <section className="space-y-4">
           <h3 className="text-xl font-semibold text-amber-300">Schede dei personaggi</h3>
-          <p className="text-sm leading-relaxed text-slate-300">Consegna prima la scheda iniziale. Distribuisci ciascun PDF del round solo quando inizia.</p>
+          <p className="text-sm leading-relaxed text-slate-300">Per stampare tutto insieme, usa la scheda completa. Per consegnare i materiali a tappe, usa la scheda iniziale e i PDF dei singoli round.</p>
           <div className="grid gap-4 md:grid-cols-2">
             {story.characters.map((char, index) => (
               <article key={char.name} className="min-w-0 space-y-3 rounded-xl border border-slate-600 bg-slate-800/80 p-4 sm:p-5">
@@ -170,6 +171,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
                     <section><h5 className="mb-1 font-semibold text-amber-200">Segreti e motivazioni</h5><p className="whitespace-pre-line">{char.secretsAndMotives}</p></section>
                   </div>
                 </details>
+                <button type="button" className="w-full rounded-lg bg-amber-400 px-3 py-2.5 text-left font-semibold leading-snug text-slate-950 hover:bg-amber-300" aria-label={char.name + ' – Scheda completa con tutti e tre i round'} onClick={() => handleDownload('character', index, 'all')}>Scarica PDF completo (3 round)</button>
                 <button type="button" className="w-full rounded-lg bg-slate-600 px-3 py-2.5 text-left font-semibold leading-snug text-white hover:bg-slate-500" aria-label={char.name + ' – Scheda iniziale'} onClick={() => handleDownload('character', index)}>Scarica scheda iniziale</button>
                 <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   {[1, 2, 3].map(round => <button key={round} type="button" className="rounded-lg border border-slate-500 px-1 py-2 text-center text-xs font-medium leading-snug text-slate-100 hover:bg-slate-700 sm:text-sm" aria-label={char.name + ' – Round ' + round} onClick={() => handleDownload('character', index, round)}>Round {round}</button>)}
