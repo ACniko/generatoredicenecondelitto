@@ -195,3 +195,9 @@ test('a compact one-hour round retains all four sections and a playable objectiv
   story.characters[0].round1Info = `Fatti che conosci: ${words(13)}. Cosa puoi rivelare: ${words(12)}. Obiettivo concreto: chiedi a Personaggio 2 di confermare l'orario. Informazione nuova: ${words(16)}.`;
   assert.equal(auditStoryQuality(story, 4).valid, true);
 });
+test('a concise decisive clue keeps the same threshold in the final audit', () => {
+  const story = makeStory(4);
+  const decisive = story.evidence.find(clue => clue.type === 'decisive');
+  decisive.solutionLink = 'Il registro conferma che il sospetto entrò prima del brindisi.';
+  assert.equal(auditStoryQuality(story, 4).valid, true);
+});

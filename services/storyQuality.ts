@@ -363,7 +363,7 @@ export function auditStoryQuality(
         if (nonEmptyString(clue.solutionLink)) {
           const link = clue.solutionLink.trim();
           const words = wordCount(link);
-          if (words < 15 || !/(?:dimostr|colleg|deduc|esclud|conferm|identific|prov|rivel|mostr)/iu.test(link)) {
+          if ((!essential && words < STORY_CONTENT_LIMITS.clueSolutionLink) || !/(?:dimostr|colleg|deduc|esclud|conferm|identific|prov|rivel|mostr)/iu.test(link)) {
             errors.push(`Il collegamento alla soluzione dell’indizio decisivo ${position} è troppo generico: spiega quale deduzione consente.`);
           }
         }
