@@ -87,9 +87,10 @@ export async function enrichNarrative(story: StoryData, theme: string, signal?: 
           response_format: { type: 'json_schema', json_schema: { name: 'case_portraits', strict: true, schema } },
         }),
       });
+      if (response.status === 502) continue;
       if (!response.ok) break;
       const data = await response.json();
-      if (typeof data.content !== 'string') break;
+      if (typeof data.content !== 'string') continue;
       enriched = applyNarrative(enriched, JSON.parse(data.content));
       onBatch?.(enriched);
     }

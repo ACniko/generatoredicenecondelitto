@@ -120,6 +120,19 @@ test('structured-output validation failures are marked for a client retry', asyn
   assert.match(response.body.error, /risposta strutturata valida/);
 });
 
+test('narrative retries structured-output failures and quota on GPT-OSS 120B', async () => {
+  for (const status of [400, 429]) {
+    const models = [];
+    const { response } = await callHandler({ phase: 'narrative_enrichment', prompt: 'Scrivi le opinioni.' }, async request => {
+      models.push(request.model);
+      if (models.length === 1) throw Object.assign(new Error(status === 429 ? 'rate limited' : 'json_validate_failed'), { status });
+      return { choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] };
+    });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(models, ['openai/gpt-oss-20b', 'openai/gpt-oss-120b']);
+  }
+});
+
 test('explicit phases enforce server caps and reasoning policy', async () => {
   const caps = { canonical_plan: 8192, canonical_clues: 2048, common_document: 2304, solution: 1792, evidence_batch: 1536, character_batch: 3072, field_repair: 2304, story_verification: 8192, themes: 4096 };
   for (const [phase, cap] of Object.entries(caps)) {
