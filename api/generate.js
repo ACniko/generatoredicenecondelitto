@@ -7,7 +7,7 @@ const phasePolicies = {
   evidence_batch: [4096, 4], character_batch: [5120, 2], field_repair: [4096, 4],
   story_verification: [8192], themes: [4096],
 };
-const prosePhases = new Set(['canonical_clues', 'common_document', 'solution', 'evidence_batch', 'character_batch', 'field_repair']);
+const fastPhases = new Set(['themes', 'canonical_clues', 'common_document', 'evidence_batch', 'character_batch']);
 
 function requestMetadata(result, phase, status, startedAt) {
   const usage = result?.usage;
@@ -76,9 +76,9 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(400).json({ error: 'Fase di generazione non valida.' });
   }
   const phase = explicitPhase ? body.phase : 'legacy';
-  const requiredModel = phase === 'themes' || prosePhases.has(phase) ? allowedModels[0] : allowedModels[1];
+  const requiredModel = fastPhases.has(phase) ? allowedModels[0] : allowedModels[1];
   if (explicitPhase && body.model !== undefined && body.model !== requiredModel &&
-      !(prosePhases.has(phase) && body.model === allowedModels[1])) {
+      !(fastPhases.has(phase) && phase !== 'themes' && body.model === allowedModels[1])) {
     return res.status(400).json({ error: 'Modello non valido per questa fase.' });
   }
   const model = explicitPhase ? requiredModel : allowedModels.includes(body.model) ? body.model : requiredModel;

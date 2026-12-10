@@ -125,7 +125,7 @@ test('explicit phases enforce server caps and reasoning policy', async () => {
   for (const [phase, cap] of Object.entries(caps)) {
     const { captured, response } = await callHandler({ prompt: 'Generate JSON', phase, max_completion_tokens: 999999, reasoning_effort: 'high' });
     assert.equal(captured.max_completion_tokens, cap);
-    assert.equal(captured.model, ['canonical_plan', 'story_verification'].includes(phase) ? 'openai/gpt-oss-120b' : 'openai/gpt-oss-20b');
+    assert.equal(captured.model, ['canonical_plan', 'solution', 'field_repair', 'story_verification'].includes(phase) ? 'openai/gpt-oss-120b' : 'openai/gpt-oss-20b');
     assert.equal(captured.reasoning_effort, 'low');
     assert.equal(response.body.metadata.phase, phase);
   }
@@ -222,7 +222,7 @@ test('server uses the smaller prose model even for an older browser payload', as
     delete process.env.AI_PHASE_BUDGETS;
     assert.equal((await callHandler({ prompt: 'JSON', phase: 'solution' })).captured.reasoning_effort, 'low');
     process.env.AI_PROSE_REASONING_EFFORT = 'low';
-    for (const phase of ['common_document', 'solution', 'evidence_batch', 'character_batch', 'field_repair']) {
+    for (const phase of ['common_document', 'canonical_clues', 'evidence_batch', 'character_batch']) {
       const { captured, response } = await callHandler({ prompt: 'JSON', phase });
       assert.equal(captured.reasoning_effort, 'low');
       assert.equal(response.body.metadata.reasoningEffort, 'low');

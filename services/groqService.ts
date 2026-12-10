@@ -4,7 +4,7 @@ import { auditStoryQuality, STORY_CONTENT_LIMITS as L } from './storyQuality';
 import { createGenerationRuntime } from './generationRuntime';
 import type { GenerationOptions, GenerationRuntime } from './generationTypes';
 import { canonicalSchema, CANONICAL_INSTRUCTIONS, outlineSchema, validateOutline, validateCanonical, type CanonicalOutline, type CanonicalPlan, type CanonicalCharacter } from './canonicalPlan';
-import { arraySchema, objectSchema, stringSchema, structure, lengthIssue, validatedStage, type ValidationIssue, type Path, type Schema } from './fieldRepair';
+import { arraySchema, objectSchema, stringSchema, structure, lengthIssue, words, validatedStage, type ValidationIssue, type Path, type Schema } from './fieldRepair';
 import { characterSchema, clueSchema, verificationSchema } from './generationSchemas';
 
 type CommonDraft = Omit<StoryData['commonDocument'], 'characterOverviews'> & { publicProfiles: Array<{ characterName: string; description: string }> };
@@ -61,8 +61,16 @@ function validateCommon(value: CommonDraft, plan: CanonicalPlan): ValidationIssu
   if (issues.length) return issues;
   issues.push(...lengthIssue(value, ['introduction'], L.commonIntroduction, L.commonIntroductionMax), ...lengthIssue(value, ['crimeSceneMapDescription'], L.crimeScene, L.crimeSceneMax));
   plan.cast.filter(c => !value.publicProfiles.some(p => p.characterName === c.name)).forEach((c, offset) => issues.push(issue(['publicProfiles', value.publicProfiles.length + offset], 'missing_public_profile', `Solo il profilo pubblico di ${c.name}, 45–70 parole, senza segreti, con nome completo nel testo.`, objectSchema({ characterName: { type: 'string', enum: [c.name] }, description: stringSchema }))));
+  const profileWords = value.publicProfiles.map(profile => words(profile.description));
+  const totalWords = profileWords.reduce((sum, count) => sum + count, 0);
+  const targetWords = plan.cast.length * L.characterOverviewPerPlayer;
+  const needsMoreText = totalWords < targetWords && value.publicProfiles.length === plan.cast.length;
+  const shortest = profileWords.indexOf(Math.min(...profileWords));
   value.publicProfiles.forEach((profile, index) => {
-    issues.push(...lengthIssue(value, ['publicProfiles', index, 'description'], L.characterOverviewPerPlayer, L.characterOverviewMaxPerPlayer));
+    const minimum = needsMoreText && index === shortest
+      ? Math.min(L.characterOverviewMaxPerPlayer, Math.max(L.characterOverviewPerPlayer, profileWords[index] + targetWords - totalWords))
+      : L.characterOverviewPerPlayer - 5;
+    issues.push(...lengthIssue(value, ['publicProfiles', index, 'description'], minimum, L.characterOverviewMaxPerPlayer));
     if (!profile.description.includes(profile.characterName)) issues.push(issue(['publicProfiles', index, 'description'], 'public_profile_name', `Profilo pubblico di 45–70 parole con il nome esatto ${profile.characterName}; solo fatti pubblici.`, stringSchema));
   });
   return issues;
