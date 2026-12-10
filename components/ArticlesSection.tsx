@@ -1,6 +1,6 @@
 import React from 'react';
 import { guideArticles } from '../content/guideData';
-import { BookOpenIcon } from './icons';
+import { DocumentIcon } from './icons';
 
 const ArticlesSection: React.FC = () => (
   <section className="guide-section" id="guide-section" aria-labelledby="guide-title">
@@ -9,7 +9,7 @@ const ArticlesSection: React.FC = () => (
       {guideArticles.map(article => (
         <details key={article.id} name="guide-article" className="paper-disclosure">
           <summary>
-            <BookOpenIcon aria-hidden="true" />
+            <DocumentIcon aria-hidden="true" />
             <span>{article.title}</span>
             <svg className="chevron" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
           </summary>

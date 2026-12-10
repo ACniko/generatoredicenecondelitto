@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import type { StoryData, Character, EvidenceClue } from '../types';
-import { BookOpenIcon, KeyIcon, ArrowUturnLeftIcon, UserIcon } from './icons';
+import { DocumentIcon, LockIcon, ArrowUturnLeftIcon, UserIcon } from './icons';
 
 import { documentBlocks, makeTextPdf } from '../services/pdfExport';
 
@@ -118,7 +118,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
       <h1 className="story-title">{story.title}</h1>
       <div className="material-grid">
         <details className="paper-disclosure">
-          <summary><BookOpenIcon aria-hidden="true" /><span>Materiale della partita</span><Chevron /></summary>
+          <summary><DocumentIcon aria-hidden="true" /><span>Materiale della partita</span><Chevron /></summary>
           <div className="disclosure-body story-intro">
             <h2>Introduzione</h2>
             <p className="paragraphs">{story.commonDocument.introduction}</p>
@@ -126,7 +126,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
           </div>
         </details>
         <details className="paper-disclosure organizer-disclosure">
-          <summary><KeyIcon aria-hidden="true" /><span>Area riservata all’organizzatore</span><Chevron /></summary>
+          <summary><LockIcon aria-hidden="true" /><span>Area riservata all’organizzatore</span><Chevron /></summary>
           <div className="disclosure-body action-stack">
             <button type="button" className="button button-outline" onClick={() => handleDownload('rules')}>Scarica guida riservata (spoiler)</button>
             <button type="button" className="button button-outline" onClick={() => handleDownload('solution')}>Scarica soluzione e indizi (spoiler)</button>
@@ -145,7 +145,7 @@ const StoryDisplay: React.FC<StoryDisplayProps> = ({ story, onReset }) => {
                 <div className="disclosure-body">
                   {role && <p className="character-role">{role}</p>}
                   <div className="character-actions">
-                    <button type="button" className="button button-primary" aria-label={char.name + ' – Scheda completa con tutti e tre i round'} onClick={() => handleDownload('character', index, 'all')}>Scheda completa (PDF)</button>
+                    <button type="button" className="button button-primary" aria-label={char.name + ' – Scheda completa con tutti e tre i round'} onClick={() => handleDownload('character', index, 'all')}><DocumentIcon aria-hidden="true" /> Scheda completa (PDF)</button>
                     <details className="round-disclosure">
                       <summary className="button button-outline">I suoi round<Chevron /></summary>
                       <div className="round-files">

@@ -83,3 +83,15 @@ export const BookOpenIcon = withDefaultAccessibility(BookOpenSvg);
 export const KeyIcon = withDefaultAccessibility(KeySvg);
 export const HourGlassIcon = withDefaultAccessibility(HourGlassSvg);
 export const ArrowUturnLeftIcon = withDefaultAccessibility(ArrowUturnLeftSvg);
+
+export const DocumentIcon = withDefaultAccessibility((props: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" {...props}>
+    <path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6m-6 4h6" />
+  </svg>
+));
+
+export const LockIcon = withDefaultAccessibility((props: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" {...props}>
+    <rect x="5.5" y="10" width="13" height="10" rx="2" /><path d="M8.5 10V7a3.5 3.5 0 1 1 7 0v3M12 14.5v2" />
+  </svg>
+));
