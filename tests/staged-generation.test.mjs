@@ -152,16 +152,13 @@ test('a structural patch is accepted when it reveals an unchanged sibling semant
  const fixed=await run(4,args=>{if(args.phase==='character_batch'&&args.data.selected[0].id==='c0'){delete args.result.characters[0].relationships;args.result.characters[0].round2Info='Breve';}if(args.phase==='field_repair')repairOriginal(args);});
  assert.deepEqual(fixed.story,baseline.story);assert.deepEqual(fixed.calls.filter(c=>c.phase==='field_repair').map(c=>c.data.path),[['characters',0,'relationships'],['characters',0,'round2Info']]);
 });
-test('up to four invalid fields share a repair call; successful fields stay saved while only failed targets retry',async()=>{
- let firstRepair=true;
+test('long prose fields are repaired one at a time and accepted text stays saved',async()=>{
  const fixed=await run(4,args=>{
   if(args.phase==='common_document'){args.result.introduction='Breve';args.result.crimeSceneMapDescription='Breve';}
-  if(args.phase==='field_repair'){
-   if(firstRepair){assert.equal(args.data.targets.length,2);firstRepair=false;args.result.value0=args.bible.commonDocument.introduction;args.result.value1='Ancora breve';}
-   else {assert.deepEqual(args.data.path,['crimeSceneMapDescription']);repairOriginal(args);}
-  }
+  if(args.phase==='field_repair') repairOriginal(args);
  });
- assert.equal(fixed.calls.filter(c=>c.phase==='field_repair').length,2);
+ assert.deepEqual(fixed.calls.filter(call=>call.phase==='field_repair').map(call=>call.data.path),
+   [['introduction'], ['crimeSceneMapDescription']]);
  assert.ok(fixed.saves.some(s=>s.k==='common_document'&&!s.validated&&s.value.introduction===fixed.bible.commonDocument.introduction&&s.value.crimeSceneMapDescription==='Breve'));
 });
 test('one short public profile repairs only its description while all sibling profiles are byte identical',async()=>{
@@ -223,4 +220,11 @@ test('a missing canonical clue repairs only its slot before prose generation', a
   assert.equal(repairs.length, 1);
   assert.equal(repairs[0].data.code, 'missing_canonical_clue');
   assert.equal(result.story.evidence.length, 15);
+});
+test('the outline accepts two valid relationships without spending repair calls', async () => {
+  const result = await run(5, ({ phase, result }) => {
+    if (phase === 'canonical_plan') result.cast[0].relationships = result.cast[0].relationships.slice(0, 2);
+  });
+  assert.equal(result.calls.filter(call => call.phase === 'field_repair').length, 0);
+  assert.equal(result.story.characters.length, 5);
 });

@@ -7,7 +7,6 @@ import { canonicalSchema, CANONICAL_INSTRUCTIONS, outlineSchema, validateOutline
 import { arraySchema, objectSchema, stringSchema, structure, lengthIssue, validatedStage, type ValidationIssue, type Path, type Schema } from './fieldRepair';
 import { characterSchema, clueSchema, verificationSchema } from './generationSchemas';
 
-const commonSchema = objectSchema({ introduction: stringSchema, crimeSceneMapDescription: stringSchema, characterOverviews: stringSchema });
 type CommonDraft = Omit<StoryData['commonDocument'], 'characterOverviews'> & { publicProfiles: Array<{ characterName: string; description: string }> };
 const profileSchema = objectSchema({ characterName: stringSchema, description: stringSchema });
 const commonDraftSchema = objectSchema({ introduction: stringSchema, crimeSceneMapDescription: stringSchema, publicProfiles: arraySchema(profileSchema) });
@@ -130,6 +129,22 @@ type ClueText = Pick<CanonicalClue, 'id' | 'fact' | 'deduction'>;
 const clueTextSchema = objectSchema({ id: stringSchema, fact: stringSchema, deduction: stringSchema });
 const clueBatchSchema = objectSchema({ clues: arraySchema(clueTextSchema) });
 
+function normalizeOutline(outline: CanonicalOutline): CanonicalOutline {
+  if (!outline || !Array.isArray(outline.cast)) return outline;
+  const cast = outline.cast.filter(character => typeof character?.id === 'string' && typeof character?.name === 'string');
+  const ids = cast.map(character => character.id);
+  const reference = (value: string) => typeof value === 'string'
+    ? cast.find(character => normalize(character.id) === normalize(value) || normalize(character.name) === normalize(value))?.id ?? value
+    : value;
+  return { ...outline, cast: outline.cast.map(character => {
+    if (!Array.isArray(character?.relationships)) return character;
+    const valid = character.relationships
+      .filter(relation => typeof relation?.fact === 'string' && relation.fact.trim())
+      .map(relation => ({ ...relation, characterId: reference(relation.characterId) }));
+    return { ...character, relationships: uniqueExpected(valid, ids.filter(id => id !== character.id), relation => relation.characterId).slice(0, 3) };
+  }) };
+}
+
 async function generateCanonicalPlan(runtime: GenerationRuntime, playerCount: number, theme: string): Promise<CanonicalPlan> {
   const old = runtime.getStage<CanonicalPlan>('canonical_plan');
   const input = { playerCount, theme };
@@ -141,7 +156,7 @@ async function generateCanonicalPlan(runtime: GenerationRuntime, playerCount: nu
   const outline = await validatedStage(runtime, 'canonical_outline', 'canonical_plan',
     prompt(CANONICAL_INSTRUCTIONS, {}, input), outlineSchema,
     (value: CanonicalOutline) => validateOutline(value, playerCount), input,
-    () => runtime.invalidateStages(Object.keys(runtime.checkpoint.stages).filter(key => key !== 'canonical_outline')));
+    () => runtime.invalidateStages(Object.keys(runtime.checkpoint.stages).filter(key => key !== 'canonical_outline')), normalizeOutline);
 
   const innocentIds = outline.cast.filter(character => character.id !== outline.culpritId).map(character => character.id);
   const slots = outline.cast.flatMap((character, index) => ([1, 2, 3] as const).map(round => ({
@@ -195,7 +210,7 @@ export async function generateMurderMysteryStory(playerCount: number, theme: str
     const plan = await generateCanonicalPlan(runtime, playerCount, theme.trim());
     const commonContext = publicContext(plan), solutionContext = { ...privateContext(plan), clues: plan.clues, castFacts: plan.cast.map(c => ({ id: c.id, truth: c.truth, alibi: c.alibi })) };
     runtime.progress('common_document', 'Scrittura del documento comune e della soluzione.');
-    const commonDraft = await validatedStage<CommonDraft>(runtime, 'common_document', 'common_document', prompt(`${BASE} Introduzione 200–350 parole; scena del crimine 200–350 parole con luoghi, accessi e oggetti coerenti. characterOverviews: un paragrafo pubblico per partecipante, 45–70 parole, separati da righe vuote, con nomi esatti.`, commonContext, {}), commonSchema, v => validateCommon(v, plan), commonContext, undefined, v => normalizeCommon(v, plan));
+    const commonDraft = await validatedStage<CommonDraft>(runtime, 'common_document', 'common_document', prompt(`${BASE} Per introduction scrivi tre paragrafi di circa 90 parole ciascuno (270 totali). Per crimeSceneMapDescription scrivi altri tre paragrafi di circa 90 parole ciascuno con luoghi, accessi e oggetti coerenti. publicProfiles contiene una voce per ogni partecipante: characterName è il nome esatto, description è un paragrafo pubblico di circa 55 parole che include quel nome. Conta separatamente le parole in ogni campo prima di rispondere.`, commonContext, {}), commonDraftSchema, v => validateCommon(v, plan), commonContext, undefined, v => normalizeCommon(v, plan));
     const commonDocument: StoryData['commonDocument'] = { introduction: commonDraft.introduction, crimeSceneMapDescription: commonDraft.crimeSceneMapDescription, characterOverviews: plan.cast.map(c => commonDraft.publicProfiles.find(p => p.characterName === c.name)!.description).join('\n\n') };
     const solution = await validatedStage<StoryData['solution']>(runtime, 'solution', 'solution', prompt(`${BASE} Dossier riservato all'organizzatore: culprits contiene il nome dell'unico colpevole. Movente 120–200 parole, metodo how 120–200, backstory 200–300. deductionChain 4–6 passaggi di 25–80 parole sostenuti dagli indizi citati.`, solutionContext, {}), solutionSchema, v => validateSolution(v, plan), solutionContext);
     const characters: Character[] = [], evidence: EvidenceClue[] = [], tasks: Array<() => Promise<void>> = [];

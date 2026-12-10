@@ -69,6 +69,8 @@ export async function validatedStage<T>(runtime: GenerationRuntime, key: string,
     const batch: ValidationIssue[] = [];
     for (const issue of issues) {
       if (batch.length === 4) break;
+      // Long prose corrections compete for the same completion budget.
+      if (issue.code === 'word_count' && batch.some(other => other.code === 'word_count')) continue;
       // Appends to one array are sequential: accepting index n+1 while n is
       // rejected would persist a sparse slot (serialized as null). Defer the
       // next missing unit until the previous append has been accepted.
@@ -85,7 +87,7 @@ export async function validatedStage<T>(runtime: GenerationRuntime, key: string,
     const targets = batch.map((issue, i) => ({ key: batch.length === 1 ? 'value' : `value${i}`, path: issue.path, code: issue.code, message: issue.message, current: at(draft, issue.path) ?? null }));
     const input = batch.length === 1 ? { stage: key, ...targets[0] } : { stage: key, targets };
     const repair = await runtime.requestJson<Record<string, any>>(
-      `Correggi esclusivamente i campi indicati, indipendentemente. Conserva tutti i fatti canonici; non introdurre nuove prove. Restituisci ogni valore nella chiave assegnata conforme allo schema. Rispetta i messaggi dei controlli.\nCONTESTO:\n${JSON.stringify(phase === 'canonical_plan' ? { input: context, canonicalDraft: draft } : context)}\nINPUT:\n${JSON.stringify(input)}`,
+      `Correggi esclusivamente i campi indicati, indipendentemente. Conserva tutti i fatti canonici; non introdurre nuove prove. Restituisci ogni valore nella chiave assegnata conforme allo schema. Rispetta separatamente il conteggio parole di ciascun campo. Se devi allungare un testo, conserva il testo valido e aggiungi dettagli dai fatti già forniti; restituisci il campo completo, non solo il nuovo paragrafo.\nCONTESTO:\n${JSON.stringify(phase === 'canonical_plan' ? { input: context, canonicalDraft: draft } : context)}\nINPUT:\n${JSON.stringify(input)}`,
       'field_repair', objectSchema(Object.fromEntries(batch.map((issue, i) => [targets[i].key, issue.schema]))), 0.25);
     runtime.saveStage(`repair:${key}:${batch.map(keyOf).join(';')}`, repair, false);
     for (let i = 0; i < batch.length; i++) {
